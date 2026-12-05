@@ -83,6 +83,7 @@ async function loadProfile(){
   column.innerHTML=`<section class="account-page">
     <div class="account-profile-card"><div class="account-profile-top"><span class="avatar account-profile-avatar" id="accountPageAvatar">?</span><div class="account-profile-identity"><h2 id="accountPageName">Loading account…</h2><p id="accountPageUsername">@loading</p></div><button class="profile-settings-button" id="profileSettingsButton">⚙ Settings</button></div>
     <div class="account-stats"><button class="account-stat" data-account-list="followers"><strong id="accountFollowerCount">—</strong><span>Followers</span></button><button class="account-stat" data-account-list="following"><strong id="accountFollowingCount">—</strong><span>Following</span></button><div class="account-stat"><strong id="accountPostCount">—</strong><span>Posts &amp; Sparks</span></div></div></div>
+    <section class="profile-posts-section"><div class="profile-posts-heading"><h3>Your posts</h3><span>All your posts, Sparks &amp; Stories</span></div><div class="profile-posts-grid" id="profilePostsGrid"><div class="account-empty">Loading your posts…</div></div></section>
     <div class="account-discover-card"><h3>Find people</h3><form class="account-search-row" id="accountSearchForm"><input id="accountSearchInput" type="search" maxlength="40" placeholder="Search Pixora usernames or names"><button class="profile-settings-button" type="submit">Search</button></form><div id="accountSearchResults"></div></div>
     <div class="account-list-card"><div class="account-list-tabs"><button class="active" data-account-list="followers">Followers</button><button data-account-list="following">Following</button></div><div class="account-user-list" id="accountUserList"><div class="account-empty">Loading your connections…</div></div></div>
   </section>`;
@@ -101,6 +102,34 @@ async function loadProfile(){
     document.getElementById("settingsDisplayName").textContent=user.displayName||user.username;
     document.getElementById("settingsUsername").textContent="@"+user.username;
     document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
+    const profilePostsGrid=document.getElementById("profilePostsGrid");
+    try{
+      const ownResponse=await fetch("/api/posts?type=mine",{credentials:"same-origin",cache:"no-store"});
+      const ownData=await ownResponse.json();if(!ownResponse.ok)throw new Error(ownData.error||"Could not load your posts.");
+      profilePostsGrid.replaceChildren();
+      if(!ownData.posts.length){const empty=document.createElement("div");empty.className="account-empty profile-posts-empty";empty.textContent="You haven't shared anything yet. Your posts, Sparks, and Stories will appear here.";profilePostsGrid.append(empty);}
+      for(const post of ownData.posts){
+        const tile=document.createElement("article");tile.className="profile-content-tile";tile.dataset.postId=post.id;
+        const media=post.resourceType==="video"?document.createElement("video"):document.createElement("img");
+        media.className="profile-content-media";media.src=post.secureUrl;
+        if(post.resourceType==="video"){media.muted=true;media.playsInline=true;media.preload="metadata";}
+        else{media.alt=post.caption||"Your Pixora post";media.loading="lazy";}
+        tile.append(media);
+        const type=document.createElement("span");type.className="profile-content-type";type.textContent=post.contentType==="spark"?"Spark":post.contentType==="story"?"Story":"Post";tile.append(type);
+        const menuWrap=document.createElement("div");menuWrap.className="profile-content-menu-wrap";
+        const dots=document.createElement("button");dots.type="button";dots.className="profile-content-dots";dots.textContent="⋯";dots.setAttribute("aria-label","More options");dots.title="More options";
+        const menu=document.createElement("div");menu.className="profile-content-menu hidden";
+        const remove=document.createElement("button");remove.type="button";remove.className="profile-content-delete";remove.textContent="Delete";
+        remove.addEventListener("click",async()=>{
+          if(!window.confirm("Delete this "+(post.contentType==="spark"?"Spark":post.contentType==="story"?"Story":"post")+" permanently?"))return;
+          remove.disabled=true;
+          try{const response=await fetch("/api/posts/"+encodeURIComponent(post.id),{method:"DELETE",credentials:"same-origin",headers:{Accept:"application/json"}}),payload=await response.json();if(!response.ok)throw new Error(payload.error||"Could not delete content.");tile.remove();const count=document.getElementById("accountPostCount");count.textContent=Math.max(0,Number(count.textContent||0)-1);showToast("Content deleted.");}
+          catch(error){remove.disabled=false;showToast(error.message);}
+        });
+        dots.addEventListener("click",event=>{event.stopPropagation();document.querySelectorAll(".profile-content-menu").forEach(other=>{if(other!==menu)other.classList.add("hidden");});menu.classList.toggle("hidden");});
+        menu.append(remove);menuWrap.append(dots,menu);tile.append(menuWrap);profilePostsGrid.append(tile);
+      }
+    }catch(error){profilePostsGrid.textContent=error.message;showToast(error.message);}
     let activeList="followers";
     const renderList=(kind,items)=>{
       activeList=kind;
