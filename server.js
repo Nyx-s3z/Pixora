@@ -97,6 +97,58 @@ app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
  res.json({cloudName,apiKey,uploadPreset,resourceType,timestamp,folder:params.folder,allowedFormats:params.allowed_formats,signature});
 });
 
+
+app.get("/api/posts",requireApiLogin,async(req,res)=>{
+ const type=String(req.query.type||"all");
+ if(!["all","post","spark"].includes(type))return res.status(400).json({error:"Invalid feed type."});
+ const limit=Math.min(Math.max(Number(req.query.limit)||20,1),30);
+ const before=req.query.before?String(req.query.before):null;
+ try{
+  const values=[];let where="";
+  if(type!=="all"){values.push(type);where="WHERE content_type=$"+values.length;}
+  if(before&&/^\\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"id<$"+values.length;}
+  values.push(limit);
+  const result=await pool.query("SELECT id,username,display_name,content_type,resource_type,secure_url,caption,overlay_text,created_at FROM pixora.posts "+where+" ORDER BY id DESC LIMIT $"+values.length,values);
+  res.json({posts:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,contentType:row.content_type,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at}))});
+ }catch(error){console.error("Pixora posts query failed:",error.message);res.status(500).json({error:"Could not load Pixora posts."});}
+});
+
+app.post("/api/posts",requireApiLogin,async(req,res)=>{
+ const user=req.session.user;
+ const publicId=String(req.body.publicId||"");
+ const resourceType=String(req.body.resourceType||"");
+ const contentType=String(req.body.contentType||"");
+ const caption=String(req.body.caption||"").trim().slice(0,2200);
+ const overlayText=String(req.body.overlayText||"").trim().slice(0,100);
+ if(!["image","video"].includes(resourceType)||!["post","spark"].includes(contentType))return res.status(400).json({error:"Choose a valid post type and media type."});
+ if(contentType==="spark"&&resourceType!=="video")return res.status(400).json({error:"Sparks must contain a video."});
+ if(!/^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,240}$/.test(publicId)||publicId.includes(".."))return res.status(400).json({error:"That uploaded media could not be verified."});
+ const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+ if(!cloudName||!apiKey||!apiSecret)return res.status(503).json({error:"Cloudinary is not fully configured."});
+ try{
+  const encodedId=publicId.split("/").map(encodeURIComponent).join("/");
+  const assetUrl="https://api.cloudinary.com/v1_1/"+encodeURIComponent(cloudName)+"/resources/"+resourceType+"/upload/"+encodedId;
+  const assetResponse=await fetch(assetUrl,{headers:{Authorization:"Basic "+Buffer.from(apiKey+":"+apiSecret).toString("base64")}});
+  if(!assetResponse.ok)return res.status(400).json({error:"Pixora couldn't verify the uploaded media. Please upload it again."});
+  const asset=await assetResponse.json();
+  const allowedFormats=["gif","jpg","jpeg","mov","mp4","png","webm","webp"];
+  const inPixoraFolder=asset.asset_folder==="pixora"||asset.folder==="pixora"||publicId.startsWith("pixora/");
+  const expectedPrefix="https://res.cloudinary.com/"+cloudName+"/";
+  if(asset.public_id!==publicId||asset.resource_type!==resourceType||!inPixoraFolder||!String(asset.secure_url||"").startsWith(expectedPrefix)||!allowedFormats.includes(String(asset.format||"").toLowerCase())){
+   return res.status(400).json({error:"The uploaded media doesn't match Pixora's upload requirements."});
+  }
+  if(Number(asset.bytes)>50*1024*1024)return res.status(413).json({error:"Media must be 50 MB or smaller."});
+  const inserted=await pool.query(
+   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+   [String(user.id),String(user.username),String(user.displayName||user.username),contentType,resourceType,publicId,asset.secure_url,String(asset.format),Number(asset.bytes),asset.duration?Number(asset.duration):null,caption,overlayText]
+  );
+  res.status(201).json({ok:true,id:String(inserted.rows[0].id),contentType});
+ }catch(error){
+  if(error.code==="23505")return res.status(409).json({error:"This media has already been published."});
+  console.error("Pixora publish failed:",error.message);res.status(500).json({error:"Could not publish your Pixora content."});
+ }
+});
+
 app.get("/api/health",async(_req,res)=>{
  let database="unavailable";
  try{await pool.query("SELECT 1");database="connected";}catch(error){console.error("Pixora database health check failed:",error.message);}
@@ -110,6 +162,8 @@ let server;
 async function start(){
  try{
   await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),CHECK(content_type <> 'spark' OR resource_type='video'))");
+  await pool.query('CREATE INDEX IF NOT EXISTS pixora_posts_feed_idx ON pixora.posts(content_type,id DESC)');
   server=app.listen(PORT,"0.0.0.0",()=>console.log("Pixora is running on port "+PORT));
  }catch(error){
   console.error("Pixora database initialization failed:",error.message);
