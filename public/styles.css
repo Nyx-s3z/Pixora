@@ -427,3 +427,64 @@ body.sparks-view .spark-card .published-media{display:block;width:100%;height:10
  .notification-item p{font-size:14px}
  .explore-grid{gap:12px}
 }
+
+
+/* Sparks: immersive, rounded, viewport-filling video feed */
+@media (max-width: 700px) {
+  body.sparks-view .page-heading { display:none; }
+  body.sparks-view .content-wrap { padding:8px 9px 0; }
+  body.sparks-view .main-area { padding-bottom:calc(66px + env(safe-area-inset-bottom)); }
+  body.sparks-view .feed-layout { height:calc(100dvh - 133px - env(safe-area-inset-bottom)); }
+  body.sparks-view .feed-column.sparks-mode {
+    height:100%; min-height:0; overflow-y:auto; gap:12px;
+    padding:0 0 8px; scroll-padding-top:0;
+  }
+  body.sparks-view .spark-card {
+    flex:0 0 100%; width:100%; min-height:0; height:100%;
+    border:1px solid #3a2d50; border-radius:24px; overflow:hidden;
+    background:#08070d; box-shadow:0 12px 36px #0005;
+  }
+  body.sparks-view .spark-card .published-media-wrap {
+    height:100%; min-height:0; max-height:none; aspect-ratio:auto;
+  }
+  body.sparks-view .spark-card .published-media {
+    width:100%; height:100%; max-height:none; object-fit:cover;
+  }
+  body.sparks-view .spark-card .published-header {
+    top:12px; left:12px; max-width:calc(100% - 76px);
+    border:1px solid #ffffff20; border-radius:999px;
+    background:#100d18c9; backdrop-filter:blur(16px);
+    padding:8px 12px;
+  }
+  body.sparks-view .spark-card .published-caption {
+    left:12px; right:78px; bottom:12px; border-radius:16px;
+    padding:24px 12px 12px;
+    background:linear-gradient(transparent,#090710c9);
+  }
+  body.sparks-view .spark-action-rail { right:10px; bottom:58px; gap:9px; }
+  body.sparks-view .spark-action-rail .engagement-button {
+    min-width:46px; border:1px solid #ffffff20; border-radius:16px;
+    background:#171321b8; backdrop-filter:blur(12px); padding:9px 6px;
+  }
+  body.sparks-view .spark-sound {
+    top:14px; right:14px; min-width:58px; border:1px solid #ffffff30;
+    border-radius:999px; background:#171321c9; backdrop-filter:blur(14px);
+    padding:9px 12px; font-weight:800; font-size:11px;
+  }
+}
+@media (min-width: 701px) {
+  body.sparks-view .page-heading { margin-bottom:14px; }
+  body.sparks-view .content-wrap { padding-top:18px; }
+  body.sparks-view .feed-layout { grid-template-columns:minmax(0,520px); justify-content:center; }
+  body.sparks-view .feed-column.sparks-mode {
+    height:calc(100dvh - 145px); min-height:500px; gap:14px;
+  }
+  body.sparks-view .spark-card {
+    min-height:0; height:calc(100dvh - 145px); border-radius:24px;
+    overflow:hidden; border:1px solid #3a2d50;
+  }
+  body.sparks-view .spark-card .published-media-wrap {
+    height:100%; min-height:0; aspect-ratio:auto;
+  }
+  body.sparks-view .spark-card .published-media { object-fit:cover; }
+}
