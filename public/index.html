@@ -68,12 +68,13 @@
         </section>
 
         <section class="stories-section" id="storiesSection">
-          <div class="section-top"><div><h2>Stories</h2><p>Little moments, here for 24 hours</p></div><button class="text-button" id="allStories">See all <span>→</span></button></div>
+          <div class="section-top"><div><h2>Stories</h2><p>Little moments, here for 24 hours</p></div><div class="stories-head-actions"><button class="text-button" id="addStory">＋ Add story</button><button class="text-button" id="allStories">See all <span>→</span></button></div></div>
           <div class="stories-row stories-empty" id="storiesRow">
             <div class="empty-inline"><span class="empty-icon">◎</span><div><strong>Your Emnity connections will appear here</strong><small>Sign-in linking is being built so Pixora can show the accounts you follow.</small></div></div>
           </div>
         </section>
 
+        <section class="home-sparks-section" id="homeSparksSection"><div class="section-top"><div><h2>Sparks</h2><p>Keep scrolling for the next one</p></div><button class="text-button" id="openSparks" data-view="sparks">Open Sparks ↗</button></div><div class="home-sparks-feed" id="homeSparksFeed"><div class="home-sparks-empty">Loading Sparks…</div></div></section>
         <div class="feed-layout">
           <section class="feed-column" id="feedColumn">
             <div class="empty-feed">
@@ -101,6 +102,15 @@
     <button class="active" data-view="home">⌂<small>Home</small></button><button data-view="explore">⌕<small>Explore</small></button><button data-view="sparks">✦<small>Sparks</small></button><button data-view="messages">▤<small>Messages</small></button><button data-view="profile">◎<small>Profile</small></button>
   </nav>
 
+  <section class="story-viewer hidden" id="storyViewer" aria-hidden="true">
+    <div class="story-viewer-panel" role="dialog" aria-modal="true" aria-label="Story viewer">
+      <header class="story-viewer-header"><div><strong id="storyViewerName">Story</strong><small id="storyViewerHandle"></small></div><button class="studio-close" id="storyViewerClose" aria-label="Close Stories">×</button></header>
+      <button class="story-viewer-arrow story-viewer-prev" id="storyViewerPrev" aria-label="Previous story">‹</button>
+      <div id="storyViewerMedia" class="story-viewer-stage"></div>
+      <button class="story-viewer-arrow story-viewer-next" id="storyViewerNext" aria-label="Next story">›</button>
+      <p id="storyViewerCaption" class="story-viewer-caption"></p>
+    </div>
+  </section>
   <section class="studio-backdrop hidden" id="studioBackdrop" aria-hidden="true">
     <div class="studio-dialog" role="dialog" aria-modal="true" aria-labelledby="studioTitle">
       <header class="studio-header"><div><p class="eyebrow">CREATE SOMETHING</p><h2 id="studioTitle">New Pixora moment</h2></div><button class="studio-close" id="studioClose" aria-label="Close">×</button></header>
