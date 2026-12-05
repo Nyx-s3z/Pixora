@@ -262,7 +262,9 @@ app.post("/api/posts",requireApiLogin,async(req,res)=>{
   const allowedFormats=["gif","jpg","jpeg","mov","mp4","png","webm","webp"];
   const inPixoraFolder=asset.asset_folder==="pixora"||asset.folder==="pixora"||publicId.startsWith("pixora/");
   const expectedPrefix="https://res.cloudinary.com/"+cloudName+"/";
-  if(asset.public_id!==publicId||asset.resource_type!==resourceType||!inPixoraFolder||!String(asset.secure_url||"").startsWith(expectedPrefix)||!allowedFormats.includes(String(asset.format||"").toLowerCase())){
+  const assetFormat=String(asset.format||"").toLowerCase();
+  const validSparkVideoFormats=["mp4","mov","webm"];
+  if(asset.public_id!==publicId||asset.resource_type!==resourceType||!inPixoraFolder||!String(asset.secure_url||"").startsWith(expectedPrefix)||!allowedFormats.includes(assetFormat)||(contentType==="spark"&&(resourceType!=="video"||!validSparkVideoFormats.includes(assetFormat)))){
    return res.status(400).json({error:"The uploaded media doesn't match Pixora's upload requirements."});
   }
   if(Number(asset.bytes)>50*1024*1024)return res.status(413).json({error:"Media must be 50 MB or smaller."});
