@@ -30,7 +30,7 @@ document.getElementById("accountSwitcher").addEventListener("click",()=>document
 document.addEventListener("click",event=>{if(!event.target.closest(".sidebar-bottom"))document.getElementById("accountMenu").classList.add("hidden");});
 
 function initials(name,username) {
-  const source=String(name||username||"?").trim(),words=source.split(/\\s+/).filter(Boolean);
+  const source=String(name||username||"?").trim(),words=source.split(/\s+/).filter(Boolean);
   return (words.length>1?words[0][0]+words[1][0]:source.slice(0,2)).toUpperCase();
 }
 function setAvatar(id,value){const element=document.getElementById(id);if(element)element.textContent=value;}
