@@ -17,7 +17,11 @@ const viewCopy = {
   profile:["Your profile","Your Pixora profile will use your linked Emnity identity."],
   saved:["Saved","Your bookmarked Pixora moments."]
 };
+let activeView="home";
+let feedRequestSequence=0;
+let homeSparksRequestSequence=0;
 function setView(view) {
+  activeView=view;
   document.body.classList.toggle("sparks-view",view==="sparks");
   const copy=viewCopy[view]||viewCopy.home;
   document.getElementById("pageTitle").textContent=copy[0]+".";
@@ -83,11 +87,22 @@ async function loadProfile(){
   column.innerHTML=`<section class="account-page">
     <div class="account-profile-card"><div class="account-profile-top"><span class="avatar account-profile-avatar" id="accountPageAvatar">?</span><div class="account-profile-identity"><h2 id="accountPageName">Loading account…</h2><p id="accountPageUsername">@loading</p></div><button class="profile-settings-button" id="profileSettingsButton">⚙ Settings</button></div>
     <div class="account-stats"><button class="account-stat" data-account-list="followers"><strong id="accountFollowerCount">—</strong><span>Followers</span></button><button class="account-stat" data-account-list="following"><strong id="accountFollowingCount">—</strong><span>Following</span></button><div class="account-stat"><strong id="accountPostCount">—</strong><span>Posts &amp; Sparks</span></div></div></div>
-    <section class="profile-posts-section"><div class="profile-posts-heading"><h3>Your posts</h3><span>All your posts, Sparks &amp; Stories</span></div><div class="profile-posts-grid" id="profilePostsGrid"><div class="account-empty">Loading your posts…</div></div></section>
+    <section class="profile-posts-section"><div class="profile-posts-heading"><h3>Your space</h3><span>Posts, Sparks, Stories &amp; saved moments</span></div><div class="profile-space-tabs"><button class="active" type="button" data-profile-tab="posts">Your posts</button><button type="button" data-profile-tab="saved">Saved</button></div><div class="profile-posts-grid" id="profilePostsGrid"><div class="account-empty">Loading your posts…</div></div><div class="profile-saved-feed hidden" id="profileSavedFeed"><div class="account-empty">Your saved moments will appear here.</div></div></section>
     <div class="account-discover-card"><h3>Find people</h3><form class="account-search-row" id="accountSearchForm"><input id="accountSearchInput" type="search" maxlength="40" placeholder="Search Pixora usernames or names"><button class="profile-settings-button" type="submit">Search</button></form><div id="accountSearchResults"></div></div>
     <div class="account-list-card"><div class="account-list-tabs"><button class="active" data-account-list="followers">Followers</button><button data-account-list="following">Following</button></div><div class="account-user-list" id="accountUserList"><div class="account-empty">Loading your connections…</div></div></div>
   </section>`;
   document.getElementById("profileSettingsButton").addEventListener("click",()=>openSettings());
+  document.querySelectorAll("[data-profile-tab]").forEach(button=>button.addEventListener("click",async()=>{
+    const tab=button.dataset.profileTab;
+    document.querySelectorAll("[data-profile-tab]").forEach(item=>item.classList.toggle("active",item===button));
+    document.getElementById("profilePostsGrid").classList.toggle("hidden",tab!=="posts");
+    const savedFeed=document.getElementById("profileSavedFeed");savedFeed.classList.toggle("hidden",tab!=="saved");
+    if(tab==="saved"&&!savedFeed.dataset.loaded){
+      savedFeed.textContent="Loading saved moments…";
+      try{const response=await fetch("/api/posts?type=saved",{credentials:"same-origin",cache:"no-store"}),payload=await response.json();if(!response.ok)throw new Error(payload.error||"Could not load saved moments.");savedFeed.replaceChildren();if(!payload.posts.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent="Nothing saved yet. Save a post or Spark and it will appear here.";savedFeed.append(empty);}else payload.posts.forEach(post=>savedFeed.append(createPostCard(post)));savedFeed.dataset.loaded="true";}
+      catch(error){savedFeed.textContent=error.message;}
+    }
+  }));
   try{
     const response=await fetch("/api/account",{credentials:"same-origin",cache:"no-store"});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load your account.");
@@ -369,15 +384,28 @@ document.getElementById("storyViewer").addEventListener("touchstart",event=>{sto
 document.getElementById("storyViewer").addEventListener("touchend",event=>{const delta=event.changedTouches[0].clientX-storyTouchStartX;if(Math.abs(delta)<55||!activeStories.length)return;activeStoryIndex=(activeStoryIndex+(delta<0?1:-1)+activeStories.length)%activeStories.length;renderStoryViewer();},{passive:true});
 document.getElementById("allStories").addEventListener("click",()=>{if(activeStories.length)openStory(0);else openStudio("story");});
 document.getElementById("storiesRow").addEventListener("wheel",event=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.currentTarget.scrollLeft+=event.deltaY;event.preventDefault();}},{passive:false});
-async function loadHomeSparks(){const column=document.getElementById("homeSparksFeed");column.replaceChildren();try{const response=await fetch("/api/posts?type=spark&limit=12",{credentials:"same-origin",cache:"no-store"}),data=await response.json();if(!response.ok)throw new Error(data.error||"Sparks couldn't be loaded.");if(!data.posts.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}data.posts.forEach(post=>column.append(createPostCard(post)));if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}}catch(error){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent=error.message;column.append(empty);}}
+async function loadHomeSparks(){
+ const column=document.getElementById("homeSparksFeed"),requestId=++homeSparksRequestSequence;
+ try{
+  const response=await fetch("/api/posts?type=spark&limit=12",{credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)throw new Error("Sparks couldn't be loaded.");
+  const data=await response.json();
+  if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
+  column.replaceChildren();
+  if(!Array.isArray(data.posts)||!data.posts.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
+  data.posts.forEach(post=>column.append(createPostCard(post)));
+  if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
+ }catch(error){if(requestId!==homeSparksRequestSequence||activeView!=="home")return;const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent=error.message;column.replaceChildren(empty);}
+}
 
 async function loadPosts(type){
-  const column=document.getElementById("feedColumn");
+  const column=document.getElementById("feedColumn"),requestId=++feedRequestSequence;
+  const requestedView=type==="spark"?"sparks":type==="saved"?"saved":type==="following"?"following":"home";
   column.classList.toggle("sparks-mode",type==="spark");
   try{
     const response=await fetch("/api/posts?type="+encodeURIComponent(type||"all"),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(response.status===401?"Sign in to view Pixora posts.":"Posts couldn't be loaded.");
-    const data=await response.json();column.replaceChildren();
+    const data=await response.json();if(requestId!==feedRequestSequence||activeView!==requestedView)return;column.replaceChildren();
     if(!data.posts||data.posts.length===0){
       const empty=document.createElement("div");empty.className="empty-feed";
       const mark=document.createElement("span");mark.className="empty-feed-mark";mark.textContent="✦";
@@ -388,6 +416,7 @@ async function loadPosts(type){
     data.posts.forEach(post=>column.append(createPostCard(post)));
     if(type==="spark"&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>.7)entry.target.play().catch(()=>{});else entry.target.pause();}),{threshold:[0,.7,1]});column.querySelectorAll(".spark-card video").forEach(video=>observer.observe(video));}
   }catch(error){
+    if(requestId!==feedRequestSequence||activeView!==requestedView)return;
     console.error("Pixora feed failed:",error);
     const empty=document.createElement("div");empty.className="empty-feed";
     const title=document.createElement("h2");title.textContent="Could not load Pixora";
@@ -399,4 +428,4 @@ async function loadPosts(type){
 fetch("/api/health",{cache:"no-store"}).then(response=>response.json()).then(health=>{
   document.documentElement.dataset.database=health.database==="connected"?"connected":"disconnected";
 }).catch(()=>{document.documentElement.dataset.database="disconnected";});
-loadAccount().then(()=>{loadPosts("all");loadStories();loadHomeSparks();});
+loadAccount().then(()=>{if(activeView==="home"){loadPosts("all");loadStories();loadHomeSparks();}});

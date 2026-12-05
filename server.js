@@ -1,6 +1,8 @@
 const express=require("express");
 const path=require("path");
 const crypto=require("crypto");
+const fs=require("fs/promises");
+const sharp=require("sharp");
 const session=require("express-session");
 const {Pool}=require("pg");
 const PgSession=require("connect-pg-simple")(session);
@@ -291,6 +293,12 @@ app.get("*",(_req,res)=>res.redirect(303,"/login"));
 let server;
 async function start(){
  try{
+  // iOS Safari expects a raster Apple touch icon; generate it from Pixora's source mark.
+  const publicDir=path.join(__dirname,"public");
+  const iconSource=path.join(publicDir,"pixora-mark.svg");
+  for(const size of [180,192,512]){
+   await sharp(iconSource).resize(size,size,{fit:"contain",background:"#211833"}).png().toFile(path.join(publicDir,"pixora-icon-"+size+".png"));
+  }
   await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.accounts(user_id TEXT PRIMARY KEY,username VARCHAR(20) NOT NULL UNIQUE,display_name VARCHAR(32) NOT NULL,site_role VARCHAR(64) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS pixora_accounts_username_lower_idx ON pixora.accounts(LOWER(username))");

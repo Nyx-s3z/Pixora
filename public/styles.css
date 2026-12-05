@@ -319,3 +319,12 @@ body.sparks-view .spark-card .published-caption{left:calc(50% - min(21vw,280px) 
  body.sparks-view .spark-card .published-header{left:10px;top:10px}
  body.sparks-view .spark-card .published-caption{left:12px;right:76px;bottom:18px;width:auto}
 }
+
+/* Profile navigation and personal-space tabs */
+.sidebar-bottom .account-switcher{border:1px solid var(--line);background:#1b1625;min-height:58px}
+.sidebar-bottom .account-switcher:hover{background:#282039;border-color:#55436f}
+.profile-space-tabs{display:flex;gap:7px;margin:0 0 13px;padding:4px;background:#100d18;border:1px solid var(--line);border-radius:10px;width:max-content}
+.profile-space-tabs button{border:0;background:transparent;color:var(--muted);padding:8px 15px;border-radius:7px;font-size:11px;font-weight:800}
+.profile-space-tabs button.active{background:#35294b;color:#eee5ff}
+.profile-saved-feed{display:grid;gap:16px}
+@media(max-width:700px){.profile-space-tabs{width:100%}.profile-space-tabs button{flex:1}}
