@@ -334,3 +334,34 @@ body.sparks-view .spark-card .published-caption{left:calc(50% - min(21vw,280px) 
 .pixora-avatar-controls p{margin:0;font-size:12px;font-weight:800}
 .pixora-avatar-actions{display:flex;gap:8px;flex-wrap:wrap}
 .pixora-avatar-controls>small{font-size:11px;color:var(--muted);line-height:1.5}
+
+/* Phase 4 UI and visible engagement icons */
+.engagement-icon{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none}
+.engagement-icon svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.explore-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.explore-tile{position:relative;aspect-ratio:1;border:0;padding:0;overflow:hidden;border-radius:10px;background:#100d18;cursor:pointer}
+.explore-media{width:100%;height:100%;object-fit:cover}
+.explore-tile>span{position:absolute;left:7px;bottom:7px;padding:5px 7px;border-radius:6px;background:#08060dbb;color:#fff;font-size:10px}
+.messages-shell{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);min-height:520px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#171321}
+.messages-list{padding:16px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:9px;min-width:0}
+.messages-list h2{margin:0 0 8px;font:800 18px Nunito}
+.message-start,.message-compose{display:flex;gap:6px}
+.message-start input,.message-compose input{min-width:0;flex:1;border:1px solid var(--line);border-radius:9px;background:#100d18;color:var(--text);padding:10px;font:inherit;font-size:12px}
+.message-start button,.message-compose button{border:0;border-radius:9px;background:#8060ce;color:white;padding:0 12px;font-weight:800}
+.conversation-row{display:grid;gap:4px;text-align:left;padding:11px;border:1px solid transparent;border-radius:10px;background:#211a2b;color:var(--text);cursor:pointer}
+.conversation-row small,.message-muted{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-row i{font-style:normal;color:#fff;background:#7956c8;border-radius:12px;padding:2px 7px;width:max-content}
+.message-thread{display:flex;flex-direction:column;min-width:0;min-height:520px}
+.thread-top{padding:15px;border-bottom:1px solid var(--line);font-weight:800}
+.message-history{flex:1;min-height:0;max-height:500px;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:9px}
+.message-bubble{align-self:flex-start;max-width:80%;margin:0;padding:10px 12px;border-radius:13px 13px 13px 3px;background:#2a2237;overflow-wrap:anywhere}
+.message-bubble.mine{align-self:flex-end;background:#60469a;border-radius:13px 13px 3px 13px}
+.message-bubble small{display:block;margin-top:6px;opacity:.7;font-size:9px}
+.message-compose{padding:12px;border-top:1px solid var(--line)}
+.message-empty{margin:auto;padding:30px;text-align:center;color:var(--muted);font-size:13px}
+.notifications-list{display:grid;gap:8px}
+.notification-item{padding:15px;border:1px solid var(--line);border-radius:12px;background:#171321}
+.notification-item.unread{border-color:#7254ad;background:#211a2d}
+.notification-item p{margin:7px 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.notification-item small{color:var(--muted);font-size:10px}
+@media(max-width:700px){.messages-shell{grid-template-columns:1fr;min-height:0}.messages-list{border-right:0;border-bottom:1px solid var(--line);max-height:240px;overflow:auto}.message-thread{min-height:430px}.explore-grid{gap:4px}}
