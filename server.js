@@ -75,6 +75,7 @@ app.get("/api/health",async(_req,res)=>{
  try{await pool.query("SELECT 1");database="connected";}catch(error){console.error("Pixora database health check failed:",error.message);}
  res.json({ok:true,app:"Pixora",stage:2,mode:"emnity-sso",database});
 });
+app.use((req,res,next)=>{if(req.path==="/index.html"&&!req.session.user)return res.redirect(303,"/login");next();});
 app.use(express.static(path.join(__dirname,"public"),{index:false,etag:true,maxAge:process.env.NODE_ENV==="production"?"1h":0}));
 app.get("/",requireLogin,(_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.get("*",(_req,res)=>res.redirect(303,"/login"));
