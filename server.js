@@ -224,18 +224,19 @@ app.get("/api/stories",requireApiLogin,async(req,res)=>{
 });
 app.get("/api/posts",requireApiLogin,async(req,res)=>{
  const type=String(req.query.type||"all");
- if(!["all","post","spark","saved"].includes(type))return res.status(400).json({error:"Invalid feed type."});
+ if(!["all","post","spark","saved","following"].includes(type))return res.status(400).json({error:"Invalid feed type."});
  const limit=Math.min(Math.max(Number(req.query.limit)||20,1),30);
  const before=req.query.before?String(req.query.before):null;
  try{
   const values=[String(req.session.user.id)];let where="";
   if(type==="saved")where="WHERE EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)";
+  else if(type==="following")where="WHERE p.content_type<>\'story\' AND EXISTS(SELECT 1 FROM pixora.follows f WHERE f.follower_id=$1 AND f.following_id=p.author_id)";
   else if(type!=="all"){values.push(type);where="WHERE p.content_type=$"+values.length;}
   else where="WHERE p.content_type<>'story'";
   if(before&&/^\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"p.id<$"+values.length;}
   values.push(limit);
-  const result=await pool.query("SELECT p.id,p.author_id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,(SELECT COUNT(*)::int FROM pixora.post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_likes l WHERE l.post_id=p.id AND l.user_id=$1)) AS liked,(SELECT COUNT(*)::int FROM pixora.post_comments c WHERE c.post_id=p.id) AS comment_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)) AS saved,(SELECT COUNT(*)::int FROM pixora.post_shares sh WHERE sh.post_id=p.id) AS share_count FROM pixora.posts p "+where+" ORDER BY p.id DESC LIMIT $"+values.length,values);
-  res.json({posts:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,contentType:row.content_type,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at,isOwner:String(row.author_id)===String(req.session.user.id),likeCount:row.like_count,liked:row.liked,commentCount:row.comment_count,saved:row.saved,shareCount:row.share_count}))});
+  const result=await pool.query("SELECT p.id,p.author_id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,(SELECT COUNT(*)::int FROM pixora.post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_likes l WHERE l.post_id=p.id AND l.user_id=$1)) AS liked,(SELECT COUNT(*)::int FROM pixora.post_comments c WHERE c.post_id=p.id) AS comment_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)) AS saved,(SELECT COUNT(*)::int FROM pixora.post_shares sh WHERE sh.post_id=p.id) AS share_count,(SELECT COUNT(*)::int FROM pixora.post_saves sv WHERE sv.post_id=p.id) AS save_count FROM pixora.posts p "+where+" ORDER BY p.id DESC LIMIT $"+values.length,values);
+  res.json({posts:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,contentType:row.content_type,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at,isOwner:String(row.author_id)===String(req.session.user.id),likeCount:row.like_count,liked:row.liked,commentCount:row.comment_count,saved:row.saved,shareCount:row.share_count,saveCount:row.save_count}))});
  }catch(error){console.error("Pixora posts query failed:",error.message);res.status(500).json({error:"Could not load Pixora posts."});}
 });
 
