@@ -34,16 +34,15 @@
       </nav>
       <div class="sidebar-bottom">
         <button class="account-switcher" id="accountSwitcher">
-          <span class="avatar avatar-me">?</span>
-          <span class="account-copy"><strong>Not signed in</strong><small>Connect Emnity account</small></span>
+          <span class="avatar avatar-me" id="accountAvatar">?</span>
+          <span class="account-copy"><strong id="accountName">Loading account…</strong><small id="accountStatus">Checking Emnity session</small></span>
           <span class="switch-chevron">⌄</span>
         </button>
         <div class="account-menu hidden" id="accountMenu">
-          <div class="menu-heading">Switch account</div>
-          <button class="account-option"><span class="avatar avatar-me">K</span><span><b>@yourhandle</b><small>Current preview</small></span><span class="check">✓</span></button>
+          <div class="menu-heading">Your Emnity account</div>
+          <div class="account-option"><span class="avatar avatar-me" id="accountOptionAvatar">?</span><span><b id="accountUsername">@loading</b><small id="accountDisplayName">Loading profile…</small></span><span class="check">✓</span></div>
           <div class="menu-divider"></div>
-          <button class="add-account" id="addAccount">＋ Add another account</button>
-          <p class="preview-note">Account switching is a UI preview. Shared Emnity sign-in will be connected in a later stage.</p>
+          <button class="add-account" id="signOutButton">↗ Sign out of Pixora</button>
         </div>
       </div>
     </aside>
@@ -77,12 +76,12 @@
             <div class="empty-feed">
               <span class="empty-feed-mark">✦</span>
               <h2>Your feed starts here</h2>
-              <p>Real Emnity accounts and posts will show here after secure sign-in is connected. No demo accounts or sample posts.</p>
+              <p>Your Emnity account is connected. Your Pixora feed will appear here as Pixora features are built. No demo accounts or sample posts.</p>
             </div>
           </section>
 
           <aside class="right-rail">
-            <div class="profile-mini"><div class="mini-top"><span class="avatar avatar-me">?</span><span><b>Emnity account</b><small>Not connected yet</small></span></div><div class="mini-stats"><div><b>—</b><small>posts</small></div><div><b>—</b><small>followers</small></div><div><b>—</b><small>following</small></div></div></div>
+            <div class="profile-mini"><div class="mini-top"><span class="avatar avatar-me" id="profileAvatar">?</span><span><b id="profileDisplayName">Emnity account</b><small id="profileUsername">Loading profile…</small></span></div><div class="mini-stats"><div><b>—</b><small>posts</small></div><div><b>—</b><small>followers</small></div><div><b>—</b><small>following</small></div></div></div>
             <div class="suggestions">
               <div class="section-top"><div><h2>People to discover</h2><p>Find people from Emnity Social</p></div></div>
               <div class="empty-inline"><span class="empty-icon">⌕</span><div><strong>Accounts will load here</strong><small>We'll show real Emnity profiles after secure account linking is ready.</small></div></div>
