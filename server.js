@@ -37,7 +37,7 @@ async function syncEmnityFriends(userId){
  if(ids.length){
   await pool.query("INSERT INTO pixora.accounts(user_id,username,display_name,site_role) SELECT x.user_id,x.username,x.display_name,COALESCE(x.site_role,'') FROM unnest($1::text[],$2::text[],$3::text[],$4::text[]) AS x(user_id,username,display_name,site_role) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,display_name=EXCLUDED.display_name,site_role=EXCLUDED.site_role,updated_at=NOW()",[ids,friends.rows.map(row=>row.username),friends.rows.map(row=>row.display_name||row.username),friends.rows.map(row=>row.site_role||"")]);
  }
- await pool.query("UPDATE pixora.follows SET emnity_synced=FALSE WHERE emnity_synced=TRUE AND (follower_id=$1 OR following_id=$1) AND NOT (follower_id=ANY($2::text[]) AND following_id=ANY($2::text[]))",[userId,ids]);
+ await pool.query("UPDATE pixora.follows SET emnity_synced=FALSE WHERE emnity_synced=TRUE AND ((follower_id=$1 AND following_id<>ALL($2::text[])) OR (following_id=$1 AND follower_id<>ALL($2::text[])))",[userId,ids]);
  await pool.query("DELETE FROM pixora.follows WHERE emnity_synced=FALSE AND manual_follow=FALSE AND (follower_id=$1 OR following_id=$1)",[userId]);
  if(ids.length){
   await pool.query("INSERT INTO pixora.follows(follower_id,following_id,emnity_synced,manual_follow) SELECT $1,friend_id,TRUE,FALSE FROM unnest($2::text[]) AS friend_id ON CONFLICT(follower_id,following_id) DO UPDATE SET emnity_synced=TRUE",[userId,ids]);
