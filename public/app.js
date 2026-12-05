@@ -446,10 +446,25 @@ async function loadHomeSparks(){
 
 
 let activeConversationId=null;
+let exploreRequestSequence=0;
 async function loadExplore(){
- const column=document.getElementById("feedColumn");column.classList.remove("sparks-mode");column.replaceChildren();const grid=document.createElement("div");grid.className="explore-grid";
- try{const r=await fetch("/api/explore",{credentials:"same-origin",cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Explore couldn't load.");if(!d.posts.length){const empty=document.createElement("div");empty.className="empty-feed";const h=document.createElement("h2");h.textContent="Nothing to explore yet";const p=document.createElement("p");p.textContent="Recent posts and Sparks from the Pixora community will appear here.";empty.append(h,p);column.append(empty);return;}d.posts.forEach(post=>{const tile=document.createElement("button");tile.type="button";tile.className="explore-tile";const media=document.createElement(post.resourceType==="video"?"video":"img");media.src=post.secureUrl;media.className="explore-media";media.muted=true;media.playsInline=true;media.loading="lazy";if(post.resourceType==="video")media.preload="metadata";else media.alt=post.caption||"Pixora post";const label=document.createElement("span");label.textContent="@"+post.username;tile.append(media,label);tile.addEventListener("click",()=>{setView(post.contentType==="spark"?"sparks":"home");});grid.append(tile);});column.append(grid);}
- catch(e){const empty=document.createElement("div");empty.className="empty-feed";empty.textContent=e.message;column.append(empty);}
+ const column=document.getElementById("feedColumn"),requestId=++exploreRequestSequence;
+ column.classList.remove("sparks-mode");column.replaceChildren();
+ const grid=document.createElement("div");grid.className="explore-grid";
+ try{
+  const r=await fetch("/api/explore",{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||"Explore couldn't load.");
+  if(requestId!==exploreRequestSequence||activeView!=="explore")return;
+  if(!Array.isArray(d.posts)||!d.posts.length){const empty=document.createElement("div");empty.className="empty-feed";const h=document.createElement("h2");h.textContent="Nothing to explore yet";const p=document.createElement("p");p.textContent="Recent posts and Sparks from the Pixora community will appear here.";empty.append(h,p);column.append(empty);return;}
+  d.posts.forEach(post=>{
+   const tile=document.createElement("button");tile.type="button";tile.className="explore-tile";tile.setAttribute("aria-label","Open "+(post.contentType==="spark"?"Spark":"post")+" by "+post.username);
+   const media=document.createElement(post.resourceType==="video"?"video":"img");media.src=post.secureUrl;media.className="explore-media";media.loading="lazy";
+   if(post.resourceType==="video"){media.muted=true;media.playsInline=true;media.preload="metadata";}else media.alt=post.caption||"Pixora post";
+   const label=document.createElement("span");label.textContent="@"+post.username;tile.append(media,label);
+   tile.addEventListener("click",()=>setView(post.contentType==="spark"?"sparks":"home"));grid.append(tile);
+  });
+  column.append(grid);
+ }catch(e){if(requestId!==exploreRequestSequence||activeView!=="explore")return;const empty=document.createElement("div");empty.className="empty-feed";empty.textContent=e.message;column.append(empty);}
 }
 async function loadConversations(openId=null){
  const column=document.getElementById("feedColumn");column.classList.remove("sparks-mode");column.replaceChildren();const shell=document.createElement("section");shell.className="messages-shell";const sidebar=document.createElement("div");sidebar.className="messages-list";const heading=document.createElement("h2");heading.textContent="Your messages";sidebar.append(heading);
