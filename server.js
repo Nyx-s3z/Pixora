@@ -141,6 +141,27 @@ app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
 
 
 function validPostId(value){return /^\d{1,18}$/.test(String(value||""));}
+
+app.delete("/api/posts/:postId",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId),userId=String(req.session.user.id);
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+ if(!cloudName||!apiKey||!apiSecret)return res.status(503).json({error:"Cloudinary is not fully configured."});
+ try{
+  const found=await pool.query("SELECT public_id,resource_type FROM pixora.posts WHERE id=$1 AND author_id=$2",[postId,userId]);
+  if(!found.rowCount)return res.status(404).json({error:"That content was not found on your account."});
+  const asset=found.rows[0],timestamp=Math.floor(Date.now()/1000);
+  const toSign="public_id="+asset.public_id+"&timestamp="+timestamp+apiSecret;
+  const signature=crypto.createHash("sha1").update(toSign).digest("hex");
+  const body=new URLSearchParams({public_id:asset.public_id,timestamp:String(timestamp),api_key:apiKey,signature});
+  const cloudResponse=await fetch("https://api.cloudinary.com/v1_1/"+encodeURIComponent(cloudName)+"/"+asset.resource_type+"/destroy",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+  const cloudResult=await cloudResponse.json();
+  if(!cloudResponse.ok||!["ok","not found"].includes(String(cloudResult.result||"").toLowerCase()))return res.status(502).json({error:"Cloudinary couldn't remove the media. Your Pixora content was not deleted."});
+  await pool.query("DELETE FROM pixora.posts WHERE id=$1 AND author_id=$2",[postId,userId]);
+  res.json({ok:true,deleted:true});
+ }catch(error){console.error("Pixora content deletion failed:",error.message);res.status(500).json({error:"Could not delete this content."});}
+});
+
 app.post("/api/posts/:postId/like",requireApiLogin,async(req,res)=>{
  const postId=String(req.params.postId),userId=String(req.session.user.id);
  if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
@@ -195,6 +216,12 @@ app.post("/api/posts/:postId/share",requireApiLogin,async(req,res)=>{
  }catch(error){console.error("Pixora share failed:",error.message);res.status(500).json({error:"Could not record share."});}
 });
 
+app.get("/api/stories",requireApiLogin,async(req,res)=>{
+ try{
+  const result=await pool.query("SELECT p.id,p.username,p.display_name,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,p.expires_at FROM pixora.posts p WHERE p.content_type='story' AND p.expires_at>NOW() ORDER BY p.created_at DESC LIMIT 100");
+  res.json({stories:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at,expiresAt:row.expires_at}))});
+ }catch(error){console.error("Pixora stories query failed:",error.message);res.status(500).json({error:"Could not load Stories."});}
+});
 app.get("/api/posts",requireApiLogin,async(req,res)=>{
  const type=String(req.query.type||"all");
  if(!["all","post","spark","saved"].includes(type))return res.status(400).json({error:"Invalid feed type."});
@@ -204,6 +231,7 @@ app.get("/api/posts",requireApiLogin,async(req,res)=>{
   const values=[String(req.session.user.id)];let where="";
   if(type==="saved")where="WHERE EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)";
   else if(type!=="all"){values.push(type);where="WHERE p.content_type=$"+values.length;}
+  else where="WHERE p.content_type<>'story'";
   if(before&&/^\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"p.id<$"+values.length;}
   values.push(limit);
   const result=await pool.query("SELECT p.id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,(SELECT COUNT(*)::int FROM pixora.post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_likes l WHERE l.post_id=p.id AND l.user_id=$1)) AS liked,(SELECT COUNT(*)::int FROM pixora.post_comments c WHERE c.post_id=p.id) AS comment_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)) AS saved,(SELECT COUNT(*)::int FROM pixora.post_shares sh WHERE sh.post_id=p.id) AS share_count FROM pixora.posts p "+where+" ORDER BY p.id DESC LIMIT $"+values.length,values);
@@ -218,7 +246,7 @@ app.post("/api/posts",requireApiLogin,async(req,res)=>{
  const contentType=String(req.body.contentType||"");
  const caption=String(req.body.caption||"").trim().slice(0,2200);
  const overlayText=String(req.body.overlayText||"").trim().slice(0,100);
- if(!["image","video"].includes(resourceType)||!["post","spark"].includes(contentType))return res.status(400).json({error:"Choose a valid post type and media type."});
+ if(!["image","video"].includes(resourceType)||!["post","spark","story"].includes(contentType))return res.status(400).json({error:"Choose a valid post type and media type."});
  if(contentType==="spark"&&resourceType!=="video")return res.status(400).json({error:"Sparks must contain a video."});
  if(!/^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,240}$/.test(publicId)||publicId.includes(".."))return res.status(400).json({error:"That uploaded media could not be verified."});
  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
@@ -237,7 +265,7 @@ app.post("/api/posts",requireApiLogin,async(req,res)=>{
   }
   if(Number(asset.bytes)>50*1024*1024)return res.status(413).json({error:"Media must be 50 MB or smaller."});
   const inserted=await pool.query(
-   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $4='story' THEN NOW()+INTERVAL '24 hours' ELSE NULL END) RETURNING id",
    [String(user.id),String(user.username),String(user.displayName||user.username),contentType,resourceType,publicId,asset.secure_url,String(asset.format),Number(asset.bytes),asset.duration?Number(asset.duration):null,caption,overlayText]
   );
   res.status(201).json({ok:true,id:String(inserted.rows[0].id),contentType});
@@ -264,7 +292,11 @@ async function start(){
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS pixora_accounts_username_lower_idx ON pixora.accounts(LOWER(username))");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.follows(id BIGSERIAL PRIMARY KEY,follower_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,following_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(follower_id,following_id),CHECK(follower_id<>following_id))");
   await pool.query("CREATE INDEX IF NOT EXISTS pixora_follows_following_idx ON pixora.follows(following_id,created_at DESC)");
-  await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),CHECK(content_type <> 'spark' OR resource_type='video'))");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark','story')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ,CHECK(content_type <> 'spark' OR resource_type='video'))");
+  await pool.query("ALTER TABLE pixora.posts DROP CONSTRAINT IF EXISTS posts_content_type_check");
+  await pool.query("ALTER TABLE pixora.posts ADD CONSTRAINT posts_content_type_check CHECK(content_type IN ('post','spark','story'))");
+  await pool.query("ALTER TABLE pixora.posts ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ");
+  await pool.query("CREATE INDEX IF NOT EXISTS pixora_stories_expiry_idx ON pixora.posts(expires_at DESC) WHERE content_type='story'");
   await pool.query('CREATE INDEX IF NOT EXISTS pixora_posts_feed_idx ON pixora.posts(content_type,id DESC)');
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_likes(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(post_id,user_id))");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_comments(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,body VARCHAR(1000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
