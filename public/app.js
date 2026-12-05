@@ -60,6 +60,7 @@ function setAvatar(id,value){
 }
 let pixoraAvatarUrl=null,emnityAvatarUrl=null;
 let signedInUser=null;
+function setAccountText(id,value){const node=document.getElementById(id);if(node)node.textContent=value;}
 async function loadAccount(){
   try{
     const response=await fetch("/api/me",{method:"GET",credentials:"same-origin",headers:{Accept:"application/json"},cache:"no-store"});
@@ -69,25 +70,21 @@ async function loadAccount(){
     const user=data.user;signedInUser=user;
     const username=String(user.username),displayName=String(user.displayName||username),mark=initials(displayName,username);emnityAvatarUrl=user.avatarData||null;
     try{const accountResponse=await fetch("/api/account",{credentials:"same-origin",cache:"no-store"});if(accountResponse.ok){const accountData=await accountResponse.json();pixoraAvatarUrl=accountData.user?.avatarSource==="custom"?accountData.user.avatarUrl:null;}}catch{} 
-    document.getElementById("accountName").textContent=displayName;
-    document.getElementById("accountUsername").textContent="@"+username;
-    document.getElementById("accountDisplayName").textContent=displayName;
-    document.getElementById("profileDisplayName").textContent=displayName;
-    document.getElementById("profileUsername").textContent="@"+username;
-    document.getElementById("accountStatus").textContent="Emnity account"+(user.siteRole?" · "+String(user.siteRole):"");
-    document.getElementById("settingsDisplayName").textContent=displayName;
-    document.getElementById("settingsUsername").textContent="@"+username;
-    document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
+    setAccountText("accountUsername","@"+username);
+    setAccountText("accountDisplayName",displayName);
+    setAccountText("profileDisplayName",displayName);
+    setAccountText("profileUsername","@"+username);
+    setAccountText("settingsDisplayName",displayName);
+    setAccountText("settingsUsername","@"+username);
+    setAccountText("settingsSiteRole",user.siteRole||"Member");
     ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,pixoraAvatarUrl||emnityAvatarUrl||mark));
     document.documentElement.dataset.account="connected";
   }catch(error){
     signedInUser=null;document.documentElement.dataset.account="disconnected";
-    document.getElementById("accountName").textContent="Account unavailable";
-    document.getElementById("accountStatus").textContent="Refresh to try again";
-    document.getElementById("accountUsername").textContent="@unavailable";
-    document.getElementById("accountDisplayName").textContent="Could not load profile";
-    document.getElementById("profileDisplayName").textContent="Account unavailable";
-    document.getElementById("profileUsername").textContent="Emnity profile unavailable";
+    setAccountText("accountUsername","@unavailable");
+    setAccountText("accountDisplayName","Could not load profile");
+    setAccountText("profileDisplayName","Account unavailable");
+    setAccountText("profileUsername","Emnity profile unavailable");
     ["accountAvatar","accountOptionAvatar","profileAvatar"].forEach(id=>setAvatar(id,"?"));
     console.error("Pixora account loading failed:",error);showToast("Couldn't load your Emnity account. Try refreshing.");
   }
