@@ -8,8 +8,7 @@ const databaseConfigured = Boolean(process.env.DATABASE_URL);
 const pool = databaseConfigured
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
-      max: 5,
+        max: 5,
       connectionTimeoutMillis: 5000,
       idleTimeoutMillis: 30000
     })
