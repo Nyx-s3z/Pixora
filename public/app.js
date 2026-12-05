@@ -116,7 +116,7 @@ document.getElementById("signOutButton").addEventListener("click", async () => {
 document.getElementById("createButton").addEventListener("click", () => {
   showToast("Post and Reel creation will be added after the account connection.");
 });
-document.getElementById("addStory").addEventListener("click", () => {
+document.getElementById("addStory")?.addEventListener("click", () => {
   showToast("Stories are planned for the Stories stage.");
 });
 document.getElementById("allStories").addEventListener("click", () => {
