@@ -113,8 +113,121 @@ document.getElementById("signOutButton").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("createButton").addEventListener("click", () => {
-  showToast("Post and Reel creation will be added after the account connection.");
+const studioBackdrop = document.getElementById("studioBackdrop");
+const mediaFile = document.getElementById("mediaFile");
+const studioUpload = document.getElementById("studioUpload");
+const studioStatus = document.getElementById("studioStatus");
+const studioPreviewWrap = document.getElementById("studioPreviewWrap");
+const imagePreview = document.getElementById("studioImagePreview");
+const videoPreview = document.getElementById("studioVideoPreview");
+let selectedMedia = null;
+let previewUrl = null;
+
+function closeStudio() {
+  studioBackdrop.classList.add("hidden");
+  studioBackdrop.setAttribute("aria-hidden", "true");
+}
+function openStudio() {
+  studioBackdrop.classList.remove("hidden");
+  studioBackdrop.setAttribute("aria-hidden", "false");
+}
+function clearPreviewUrl() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = null;
+}
+document.getElementById("createButton").addEventListener("click", openStudio);
+document.getElementById("studioClose").addEventListener("click", closeStudio);
+document.getElementById("studioCancel").addEventListener("click", closeStudio);
+studioBackdrop.addEventListener("click", (event) => {
+  if (event.target === studioBackdrop) closeStudio();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !studioBackdrop.classList.contains("hidden")) closeStudio();
+});
+mediaFile.addEventListener("change", () => {
+  clearPreviewUrl();
+  selectedMedia = mediaFile.files && mediaFile.files[0] ? mediaFile.files[0] : null;
+  studioUpload.disabled = !selectedMedia;
+  studioUpload.textContent = "Upload media";
+  if (!selectedMedia) {
+    studioPreviewWrap.classList.add("hidden");
+    return;
+  }
+  const allowed = ["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/quicktime","video/webm"];
+  if (!allowed.includes(selectedMedia.type)) {
+    selectedMedia = null;
+    mediaFile.value = "";
+    studioUpload.disabled = true;
+    studioStatus.textContent = "That file type isn't supported. Choose a JPG, PNG, WEBP, GIF, MP4, MOV, or WEBM file.";
+    return;
+  }
+  if (selectedMedia.size > 50 * 1024 * 1024) {
+    selectedMedia = null;
+    mediaFile.value = "";
+    studioUpload.disabled = true;
+    studioStatus.textContent = "That file is larger than the 50 MB limit. Choose a smaller file.";
+    return;
+  }
+  previewUrl = URL.createObjectURL(selectedMedia);
+  studioPreviewWrap.classList.remove("hidden");
+  const isVideo = selectedMedia.type.startsWith("video/");
+  imagePreview.classList.toggle("hidden", isVideo);
+  videoPreview.classList.toggle("hidden", !isVideo);
+  if (isVideo) {
+    videoPreview.src = previewUrl;
+    imagePreview.removeAttribute("src");
+  } else {
+    imagePreview.src = previewUrl;
+    videoPreview.pause();
+    videoPreview.removeAttribute("src");
+    videoPreview.load();
+  }
+  studioStatus.textContent = selectedMedia.name + " selected · " + (selectedMedia.size / (1024 * 1024)).toFixed(1) + " MB. Upload when you're ready.";
+});
+document.getElementById("studioOverlay").addEventListener("input", (event) => {
+  const preview = document.getElementById("studioOverlayPreview");
+  preview.textContent = event.target.value;
+  preview.classList.toggle("visible", Boolean(event.target.value.trim()));
+});
+studioUpload.addEventListener("click", async () => {
+  if (!selectedMedia) return;
+  studioUpload.disabled = true;
+  studioUpload.textContent = "Uploading…";
+  studioStatus.textContent = "Preparing a secure upload…";
+  try {
+    const resourceType = selectedMedia.type.startsWith("video/") ? "video" : "image";
+    const signatureResponse = await fetch("/api/cloudinary/signature", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"Content-Type":"application/json",Accept:"application/json"},
+      body: JSON.stringify({resourceType})
+    });
+    const signatureData = await signatureResponse.json();
+    if (!signatureResponse.ok) throw new Error(signatureData.error || "Could not prepare the upload.");
+    const formData = new FormData();
+    formData.append("file", selectedMedia);
+    formData.append("api_key", signatureData.apiKey);
+    formData.append("timestamp", String(signatureData.timestamp));
+    formData.append("folder", signatureData.folder);
+    formData.append("upload_preset", signatureData.uploadPreset);
+    formData.append("allowed_formats", signatureData.allowedFormats);
+    formData.append("signature", signatureData.signature);
+    studioStatus.textContent = "Uploading your media to Cloudinary…";
+    const uploadResponse = await fetch("https://api.cloudinary.com/v1_1/" + encodeURIComponent(signatureData.cloudName) + "/" + resourceType + "/upload", {
+      method: "POST",
+      body: formData
+    });
+    const uploadData = await uploadResponse.json();
+    if (!uploadResponse.ok) throw new Error(uploadData.error && uploadData.error.message ? uploadData.error.message : "Cloudinary upload failed.");
+    studioStatus.textContent = "Upload complete! Your media is stored in Cloudinary. Publishing and saving posts to your Pixora feed are the next stage.";
+    studioUpload.textContent = "Uploaded ✓";
+    showToast("Media uploaded successfully.");
+  } catch (error) {
+    studioStatus.textContent = error.message || "Upload failed. Please try again.";
+    studioUpload.disabled = false;
+    studioUpload.textContent = "Try upload again";
+    console.error("Pixora media upload failed:", error);
+  }
 });
 document.getElementById("addStory")?.addEventListener("click", () => {
   showToast("Stories are planned for the Stories stage.");

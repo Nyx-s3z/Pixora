@@ -71,3 +71,29 @@
   .empty-feed { min-height: 300px; padding: 24px 18px; }
   .empty-inline small { max-width: 260px; }
 }
+
+/* Cloudinary media creation studio */
+.studio-backdrop{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:#080610c9;backdrop-filter:blur(8px)}
+.studio-dialog{width:min(100%,520px);max-height:92vh;overflow:auto;padding:25px;background:#191423;border:1px solid #3b304d;border-radius:20px;box-shadow:0 24px 90px #0009}
+.studio-header{display:flex;align-items:start;justify-content:space-between}
+.studio-header h2{font:800 23px Manrope,sans-serif;margin:0}
+.studio-close{border:0;background:#2a2336;color:#e8ddf5;width:34px;height:34px;border-radius:10px;font-size:23px}
+.studio-help{font-size:12px;line-height:1.6;color:#aaa0b8;margin:13px 0 18px}
+.studio-picker{display:grid;justify-items:center;gap:8px;padding:26px 12px;border:1px dashed #685487;border-radius:14px;background:#211a2e;cursor:pointer;text-align:center}
+.studio-picker:hover{background:#2a203b}
+.studio-picker-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:12px;background:#3a2b53;color:#d2baff;font-size:25px}
+.studio-picker strong{font-size:13px}
+.studio-picker small{font-size:10px;color:#a99db6}
+.studio-preview-wrap{position:relative;margin-top:15px}
+.studio-preview{display:block;width:100%;max-height:270px;object-fit:contain;background:#0c0a12;border-radius:12px}
+.studio-caption-label{display:block;margin:14px 0 6px;font-size:11px;font-weight:700;color:#cfc2e2}
+.studio-overlay-input{width:100%;padding:11px 12px;background:#100d18;border:1px solid #40344f;border-radius:9px;color:#fff;outline:none}
+.studio-overlay-preview{display:none;margin-top:8px;padding:10px;text-align:center;color:white;font-weight:800;font-size:17px;text-shadow:0 2px 8px #000;background:#0d0a1688;border-radius:8px;overflow-wrap:anywhere}
+.studio-overlay-preview.visible{display:block}
+.studio-status{min-height:38px;margin:14px 0;color:#b6a9c5;font-size:11px;line-height:1.55}
+.studio-actions{display:flex;justify-content:flex-end;gap:9px}
+.studio-actions button{border:0;border-radius:9px;padding:10px 15px;font-size:11px;font-weight:800}
+.studio-secondary{background:#30283b;color:#d9cde8}
+.studio-upload{background:linear-gradient(120deg,#a78af4,#7856d8);color:white}
+.studio-upload:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:500px){.studio-dialog{padding:19px}.studio-header h2{font-size:20px}}
