@@ -432,18 +432,26 @@ document.getElementById("allStories").addEventListener("click",()=>{if(activeSto
 document.getElementById("storiesRow").addEventListener("wheel",event=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.currentTarget.scrollLeft+=event.deltaY;event.preventDefault();}},{passive:false});
 async function loadHomeSparks(){
  const column=document.getElementById("homeSparksFeed"),requestId=++homeSparksRequestSequence;
+ if(!column)return;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ const loading=document.createElement("div");loading.className="home-sparks-empty";loading.textContent="Loading Sparks…";column.replaceChildren(loading);
  try{
-  const response=await fetch("/api/posts?type=spark&limit=12",{credentials:"same-origin",cache:"no-store"});
-  if(!response.ok)throw new Error("Sparks couldn't be loaded.");
+  const response=await fetch("/api/posts?type=spark&limit=12",{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"},signal:controller.signal});
   const data=await response.json();
+  if(!response.ok)throw new Error(data.error||(response.status===401?"Sign in to view Sparks.":"Sparks couldn't be loaded."));
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
   column.replaceChildren();
   if(!Array.isArray(data.posts)||!data.posts.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
   data.posts.forEach(post=>column.append(createPostCard(post)));
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
- }catch(error){if(requestId!==homeSparksRequestSequence||activeView!=="home")return;const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent=error.message;column.replaceChildren(empty);}
+ }catch(error){
+  if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
+  console.error("Pixora home Sparks failed:",error);
+  const empty=document.createElement("div");empty.className="home-sparks-empty";
+  empty.textContent=error.name==="AbortError"?"Sparks are taking too long to load. Please try refreshing.":error.message||"Sparks couldn't be loaded.";
+  column.replaceChildren(empty);
+ }finally{clearTimeout(timeout);}
 }
-
 
 let activeConversationId=null;
 let exploreRequestSequence=0;
@@ -516,4 +524,4 @@ async function loadPosts(type){
 fetch("/api/health",{cache:"no-store"}).then(response=>response.json()).then(health=>{
   document.documentElement.dataset.database=health.database==="connected"?"connected":"disconnected";
 }).catch(()=>{document.documentElement.dataset.database="disconnected";});
-loadAccount().then(()=>{if(activeView==="home"){loadPosts("all");loadStories();loadHomeSparks();}});
+loadAccount().finally(()=>{if(activeView==="home"){loadPosts("all");loadStories();loadHomeSparks();}});
