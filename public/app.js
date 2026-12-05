@@ -287,6 +287,11 @@ function createPostCard(post){
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
  const like=makeAction("Like","♥",post.likeCount,post.liked),comment=makeAction("Comment","●",post.commentCount),share=makeAction("Share","↗",post.shareCount),save=makeAction("Save",post.saved?"◆":"◇",null,post.saved);
+ if(post.isOwner){
+  const remove=document.createElement("button");remove.type="button";remove.className="delete-content-button";remove.textContent="⋯";remove.setAttribute("aria-label","Delete your content");remove.title="Delete";
+  remove.addEventListener("click",async()=>{if(!window.confirm("Delete this "+(spark?"Spark":"post")+"? This permanently removes it from Pixora."))return;remove.disabled=true;try{const response=await fetch("/api/posts/"+encodeURIComponent(post.id),{method:"DELETE",credentials:"same-origin",headers:{Accept:"application/json"}}),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not delete content.");card.remove();showToast("Content deleted.");}catch(error){remove.disabled=false;showToast(error.message);}});
+  header.append(remove);
+ }
  like.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/like");post.liked=d.liked;like.classList.toggle("is-active",d.liked);like.querySelector(".engagement-count").textContent=d.likeCount;}catch(e){showToast(e.message);}});
  const comments=document.createElement("div");comments.className="comments-panel hidden";
  comment.addEventListener("click",()=>{comments.classList.toggle("hidden");if(!comments.dataset.loaded)showComments(post.id,comments).then(()=>comments.dataset.loaded="1").catch(e=>showToast(e.message));});
