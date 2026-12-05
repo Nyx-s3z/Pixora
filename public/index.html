@@ -34,8 +34,8 @@
       </nav>
       <div class="sidebar-bottom">
         <button class="account-switcher" id="accountSwitcher">
-          <span class="avatar avatar-me">K</span>
-          <span class="account-copy"><strong>your account</strong><small>@yourhandle</small></span>
+          <span class="avatar avatar-me">?</span>
+          <span class="account-copy"><strong>Not signed in</strong><small>Connect Emnity account</small></span>
           <span class="switch-chevron">⌄</span>
         </button>
         <div class="account-menu hidden" id="accountMenu">
@@ -67,44 +67,28 @@
 
         <section class="stories-section" id="storiesSection">
           <div class="section-top"><div><h2>Stories</h2><p>Little moments, here for 24 hours</p></div><button class="text-button" id="allStories">See all <span>→</span></button></div>
-          <div class="stories-row">
-            <button class="story add-story" id="addStory"><span class="story-ring"><span class="avatar story-avatar own-avatar">+</span></span><span class="story-name">Your story</span></button>
-            <button class="story"><span class="story-ring ring-one"><span class="avatar story-avatar photo-a">M</span></span><span class="story-name">mila.jpg</span></button>
-            <button class="story"><span class="story-ring ring-two"><span class="avatar story-avatar photo-b">J</span></span><span class="story-name">jayden</span></button>
-            <button class="story"><span class="story-ring ring-three"><span class="avatar story-avatar photo-c">S</span></span><span class="story-name">sofia.r</span></button>
-            <button class="story"><span class="story-ring ring-four"><span class="avatar story-avatar photo-d">A</span></span><span class="story-name">alex.mp4</span></button>
-            <button class="story"><span class="story-ring ring-five"><span class="avatar story-avatar photo-e">N</span></span><span class="story-name">noah</span></button>
-            <button class="story extra-story"><span class="story-ring ring-six"><span class="avatar story-avatar photo-f">L</span></span><span class="story-name">lena.jpeg</span></button>
+          <div class="stories-row stories-empty" id="storiesRow">
+            <div class="empty-inline"><span class="empty-icon">◎</span><div><strong>Your Emnity connections will appear here</strong><small>Sign-in linking is being built so Pixora can show the accounts you follow.</small></div></div>
           </div>
         </section>
 
         <div class="feed-layout">
           <section class="feed-column" id="feedColumn">
-            <article class="post-card">
-              <div class="post-header"><div class="post-user"><span class="avatar photo-a">M</span><span><strong>mila.jpg <span class="verified">✦</span></strong><small>Laguna Beach, CA · 18 min ago</small></span></div><button class="more-button" aria-label="More options">···</button></div>
-              <div class="post-art art-coast"><div class="art-sun"></div><div class="art-horizon"></div><div class="art-water"></div><div class="art-caption">somewhere between<br>the sun & the sea</div><span class="art-credit">PIXORA MOMENTS</span></div>
-              <div class="post-actions"><div><button class="action-button like-button" aria-label="Like post">♡</button><button class="action-button" aria-label="Comment">♧</button><button class="action-button" aria-label="Share">➤</button></div><button class="action-button save-button" aria-label="Save post">◇</button></div>
-              <div class="post-copy"><strong class="like-count">2,481 likes</strong><p><b>mila.jpg</b> needed a little reset 🌊 <span class="hashtag">#weekend</span></p><button class="comments-link">View all 38 comments</button></div>
-            </article>
-
-            <article class="post-card">
-              <div class="post-header"><div class="post-user"><span class="avatar photo-b">J</span><span><strong>jayden.creates</strong><small>Yesterday at 6:42 PM</small></span></div><button class="more-button" aria-label="More options">···</button></div>
-              <div class="post-art art-city"><div class="city-glow"></div><div class="city-title">AFTER<br><em>HOURS</em></div><span class="city-subtitle">THE CITY NEVER REALLY SLEEPS</span><span class="art-credit">PIXORA / 002</span></div>
-              <div class="post-actions"><div><button class="action-button like-button" aria-label="Like post">♡</button><button class="action-button" aria-label="Comment">♧</button><button class="action-button" aria-label="Share">➤</button></div><button class="action-button save-button" aria-label="Save post">◇</button></div>
-              <div class="post-copy"><strong class="like-count">864 likes</strong><p><b>jayden.creates</b> the late-night edit is always the best edit.</p><button class="comments-link">View all 12 comments</button></div>
-            </article>
-            <div class="end-of-feed"><span>✦</span><p>You're all caught up</p><small>More moments are on their way.</small></div>
+            <div class="empty-feed">
+              <span class="empty-feed-mark">✦</span>
+              <h2>Your feed starts here</h2>
+              <p>Real Emnity accounts and posts will show here after secure sign-in is connected. No demo accounts or sample posts.</p>
+            </div>
           </section>
 
           <aside class="right-rail">
-            <div class="profile-mini"><div class="mini-top"><span class="avatar avatar-me">K</span><span><b>yourhandle</b><small>Your Pixora profile</small></span><button class="text-button" data-view="profile">View</button></div><div class="mini-stats"><div><b>0</b><small>posts</small></div><div><b>0</b><small>followers</small></div><div><b>0</b><small>following</small></div></div></div>
-            <div class="suggestions"><div class="section-top"><div><h2>People to discover</h2><p>Find your next favorite account</p></div><button class="text-button" data-view="explore">See all</button></div>
-              <div class="suggestion-row"><span class="avatar photo-c">S</span><span><b>sofia.r</b><small>Suggested for you</small></span><button class="follow-button">Follow</button></div>
-              <div class="suggestion-row"><span class="avatar photo-d">A</span><span><b>alex.mp4</b><small>3 mutuals</small></span><button class="follow-button">Follow</button></div>
-              <div class="suggestion-row"><span class="avatar photo-e">N</span><span><b>noah.jpg</b><small>Suggested for you</small></span><button class="follow-button">Follow</button></div>
+            <div class="profile-mini"><div class="mini-top"><span class="avatar avatar-me">?</span><span><b>Emnity account</b><small>Not connected yet</small></span></div><div class="mini-stats"><div><b>—</b><small>posts</small></div><div><b>—</b><small>followers</small></div><div><b>—</b><small>following</small></div></div></div>
+            <div class="suggestions">
+              <div class="section-top"><div><h2>People to discover</h2><p>Find people from Emnity Social</p></div></div>
+              <div class="empty-inline"><span class="empty-icon">⌕</span><div><strong>Accounts will load here</strong><small>We'll show real Emnity profiles after secure account linking is ready.</small></div></div>
             </div>
             <div class="ecosystem-card"><span class="ecosystem-mark">e</span><div><b>Made for your moments.</b><p>Part of the Emnity ecosystem.</p></div></div>
-            <footer class="side-footer">ABOUT · GUIDELINES · PRIVACY<br><span>© 2026 PIXORA · A PREVIEW BUILD</span></footer>
+            <footer class="side-footer">ABOUT · GUIDELINES · PRIVACY<br><span>© 2026 PIXORA · PHASE 2</span></footer>
           </aside>
         </div>
       </div>
