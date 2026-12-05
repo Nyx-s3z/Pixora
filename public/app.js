@@ -212,7 +212,8 @@ function createPostCard(post){
  card.append(comments,form);return card;
 }
 async function loadPosts(type){
-  const column=document.getElementById("feedColumn");\n  column.classList.toggle("sparks-mode",type==="spark");
+  const column=document.getElementById("feedColumn");
+  column.classList.toggle("sparks-mode",type==="spark");
   try{
     const response=await fetch("/api/posts?type="+encodeURIComponent(type||"all"),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(response.status===401?"Sign in to view Pixora posts.":"Posts couldn't be loaded.");
@@ -224,7 +225,8 @@ async function loadPosts(type){
       const copy=document.createElement("p");copy.textContent=type==="spark"?"Publish a video as a Spark and it will show up here.":type==="saved"?"Tap Save on a post or Spark to keep it here.":"Be the first to share a moment on Pixora.";
       empty.append(mark,title,copy);column.append(empty);return;
     }
-    data.posts.forEach(post=>column.append(createPostCard(post)));\n    if(type==="spark"&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>.7)entry.target.play().catch(()=>{});else entry.target.pause();}),{threshold:[0,.7,1]});column.querySelectorAll(".spark-card video").forEach(video=>observer.observe(video));}
+    data.posts.forEach(post=>column.append(createPostCard(post)));
+    if(type==="spark"&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>.7)entry.target.play().catch(()=>{});else entry.target.pause();}),{threshold:[0,.7,1]});column.querySelectorAll(".spark-card video").forEach(video=>observer.observe(video));}
   }catch(error){
     console.error("Pixora feed failed:",error);
     const empty=document.createElement("div");empty.className="empty-feed";
