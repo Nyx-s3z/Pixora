@@ -1,36 +1,51 @@
 # Pixora
 
-A photo and video sharing social platform in the Emnity ecosystem.
+Pixora is a photo and video sharing platform in the Emnity ecosystem.
 
-## Stage 1 — Foundation
+## Current stage
 
-This first scaffold establishes the Pixora visual identity, responsive app shell, navigation, story tray, feed cards, profile preview, and account-switcher UI.
+**Stage 2 — shared database foundation.**
 
-### Current status
+The current build removes all invented demo accounts and sample posts. It includes:
+- A responsive Pixora interface and navigation shell.
+- An empty Stories row that will be populated from real Emnity connections.
+- An empty feed rather than fabricated posts.
+- A PostgreSQL connection using the existing Emnity Railway database.
+- Health endpoints for checking the Pixora service and database connection.
 
-- Frontend prototype: included
-- Backend health endpoint: included
-- Persistent accounts, Emnity SSO, follows, privacy enforcement, uploads, and notifications: not connected yet
+The account list and feed intentionally remain empty until secure Emnity sign-in linking is implemented. Emnity currently uses a host-only `emnity.sid` session cookie with `SameSite=Lax`; Pixora runs on a separate Railway service/domain and must not attempt to read or forge that session. The next integration step is a short-lived, one-time authorization handoff between the two services.
 
-The account switcher and sample posts are preview UI only. Do not treat them as real authentication or stored social data.
+## Railway setup
+
+In the Pixora service's Variables tab, set:
+
+```env
+DATABASE_URL=${{postgres.DATABASE_URL}}
+```
+
+Use the exact Railway service name in the reference. In this project it is `postgres`.
+
+Pixora connects to the existing database but does not create, alter, or own Emnity's `users`, `emnity_sessions`, or Plus tables. The current database connection is read-only at the application level: the health endpoints only run SELECT queries.
 
 ## Run locally
 
-Requirements: Node.js 20+
+Requires Node.js 20+ and the Emnity PostgreSQL connection string in `DATABASE_URL`.
 
 ```bash
 npm install
 npm start
 ```
 
-Then open http://localhost:3000.
+Open `http://localhost:3000`.
 
-## Next integration steps
+Health endpoints:
+- `GET /api/health` — service and database status.
+- `GET /api/emnity/status` — database connectivity.
 
-1. Inspect Emnity Social's existing authentication/session contract and agree on a secure shared-account mechanism.
-2. Add a database schema for Pixora profiles, follows, privacy settings, and active sessions.
-3. Enforce private-account visibility on the server for every post, story, and profile-content request.
-4. Add media storage and processing before implementing Reels and Stories.
-5. Add push notifications only after user permission and provider configuration are ready.
+## Planned stages
 
-Never copy Emnity session secrets or database credentials into this repository. Use environment variables and a documented server-to-server authentication design.
+1. Foundation and responsive interface.
+2. Shared Emnity identity, secure account linking, profiles, follows, privacy, and real feed data.
+3. Posts, Reels, and 24-hour Stories.
+4. Pixora notifications and Pixora-only messaging.
+5. Emnity Plus entitlement integration.
