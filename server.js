@@ -19,7 +19,7 @@ app.set("trust proxy",1);
 app.disable("x-powered-by");
 app.use(express.json({limit:"1mb"}));
 app.use(session({
- store:new PgSession({pool,tableName:"pixora_sessions",createTableIfMissing:true}),
+ store:new PgSession({pool,schemaName:"pixora",tableName:"pixora_sessions",createTableIfMissing:true}),
  name:"pixora.sid",secret:process.env.SESSION_SECRET,resave:false,saveUninitialized:false,rolling:true,
  cookie:{httpOnly:true,secure:true,sameSite:"lax",maxAge:7*24*60*60*1000,path:"/"}
 }));
@@ -79,6 +79,20 @@ app.use((req,res,next)=>{if(req.path==="/index.html"&&!req.session.user)return r
 app.use(express.static(path.join(__dirname,"public"),{index:false,etag:true,maxAge:process.env.NODE_ENV==="production"?"1h":0}));
 app.get("/",requireLogin,(_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.get("*",(_req,res)=>res.redirect(303,"/login"));
-const server=app.listen(PORT,"0.0.0.0",()=>console.log("Pixora is running on port "+PORT));
-async function shutdown(){server.close(async()=>{await pool.end();process.exit(0);});}
+let server;
+async function start(){
+ try{
+  await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
+  server=app.listen(PORT,"0.0.0.0",()=>console.log("Pixora is running on port "+PORT));
+ }catch(error){
+  console.error("Pixora database initialization failed:",error.message);
+  await pool.end();
+  process.exit(1);
+ }
+}
+async function shutdown(){
+ if(!server){await pool.end();process.exit(0);return;}
+ server.close(async()=>{await pool.end();process.exit(0);});
+}
 process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
+start();
