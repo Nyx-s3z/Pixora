@@ -244,3 +244,15 @@
  .story-viewer-arrow{width:29px;height:42px}
  .toast{left:10px;right:10px;bottom:76px;max-width:calc(100vw - 20px);white-space:normal;text-align:center}
 }
+
+
+/* Consistent Instagram-inspired outlined navigation icons */
+.nav-icon{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;color:currentColor}
+.nav-icon svg,.search-icon svg,.icon-button svg,.mobile-nav-icon svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.search-icon{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.icon-button{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;font-size:0}
+.icon-button svg{width:22px;height:22px}
+.mobile-nav button{font-size:inherit}
+.mobile-nav-icon{width:26px;height:25px;display:grid;place-items:center}
+.mobile-nav-icon svg{width:23px;height:23px;stroke-width:1.65}
+.mobile-nav button.active .mobile-nav-icon svg{stroke-width:2.1}

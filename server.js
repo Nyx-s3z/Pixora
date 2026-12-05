@@ -265,8 +265,8 @@ app.post("/api/posts",requireApiLogin,async(req,res)=>{
   }
   if(Number(asset.bytes)>50*1024*1024)return res.status(413).json({error:"Media must be 50 MB or smaller."});
   const inserted=await pool.query(
-   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $4='story' THEN NOW()+INTERVAL '24 hours' ELSE NULL END) RETURNING id",
-   [String(user.id),String(user.username),String(user.displayName||user.username),contentType,resourceType,publicId,asset.secure_url,String(asset.format),Number(asset.bytes),asset.duration?Number(asset.duration):null,caption,overlayText]
+   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13::boolean THEN NOW()+INTERVAL '24 hours' ELSE NULL END) RETURNING id",
+   [String(user.id),String(user.username),String(user.displayName||user.username),contentType,resourceType,publicId,asset.secure_url,String(asset.format),Number(asset.bytes),asset.duration?Number(asset.duration):null,caption,overlayText,contentType==="story"]
   );
   res.status(201).json({ok:true,id:String(inserted.rows[0].id),contentType});
  }catch(error){
