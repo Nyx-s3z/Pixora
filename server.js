@@ -31,9 +31,29 @@ function requireLogin(req,res,next){if(!req.session.user)return res.redirect(303
 async function syncAccount(user){
  await pool.query("INSERT INTO pixora.accounts(user_id,username,display_name,site_role) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,display_name=EXCLUDED.display_name,site_role=EXCLUDED.site_role,updated_at=NOW()",[String(user.id),String(user.username),String(user.displayName||user.username),String(user.siteRole||"")]);
 }
+async function syncEmnityFriends(userId){
+ const friends=await pool.query("SELECT u.id::text AS user_id,u.username,u.display_name,u.site_role FROM public.friend_requests fr JOIN public.users u ON u.id=CASE WHEN fr.requester_id=$1 THEN fr.recipient_id ELSE fr.requester_id END WHERE (fr.requester_id=$1 OR fr.recipient_id=$1) AND fr.status='accepted'",[userId]);
+ const ids=friends.rows.map(row=>String(row.user_id));
+ if(ids.length){
+  await pool.query("INSERT INTO pixora.accounts(user_id,username,display_name,site_role) SELECT x.user_id,x.username,x.display_name,COALESCE(x.site_role,'') FROM unnest($1::text[],$2::text[],$3::text[],$4::text[]) AS x(user_id,username,display_name,site_role) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,display_name=EXCLUDED.display_name,site_role=EXCLUDED.site_role,updated_at=NOW()",[ids,friends.rows.map(row=>row.username),friends.rows.map(row=>row.display_name||row.username),friends.rows.map(row=>row.site_role||"")]);
+ }
+ await pool.query("UPDATE pixora.follows SET emnity_synced=FALSE WHERE emnity_synced=TRUE AND (follower_id=$1 OR following_id=$1) AND NOT (follower_id=ANY($2::text[]) AND following_id=ANY($2::text[]))",[userId,ids]);
+ await pool.query("DELETE FROM pixora.follows WHERE emnity_synced=FALSE AND manual_follow=FALSE AND (follower_id=$1 OR following_id=$1)",[userId]);
+ if(ids.length){
+  await pool.query("INSERT INTO pixora.follows(follower_id,following_id,emnity_synced,manual_follow) SELECT $1,friend_id,TRUE,FALSE FROM unnest($2::text[]) AS friend_id ON CONFLICT(follower_id,following_id) DO UPDATE SET emnity_synced=TRUE",[userId,ids]);
+  await pool.query("INSERT INTO pixora.follows(follower_id,following_id,emnity_synced,manual_follow) SELECT friend_id,$1,TRUE,FALSE FROM unnest($2::text[]) AS friend_id ON CONFLICT(follower_id,following_id) DO UPDATE SET emnity_synced=TRUE",[userId,ids]);
+ }
+}
 function requireApiLogin(req,res,next){
  if(!req.session.user)return res.status(401).json({error:"Sign in to use Pixora."});
- syncAccount(req.session.user).then(()=>next()).catch(error=>{console.error("Pixora account sync failed:",error.message);res.status(500).json({error:"Could not load your Pixora account."});});
+ const userId=String(req.session.user.id);
+ syncAccount(req.session.user).then(async()=>{
+  if(!req.session.emnityFriendsSyncedAt||Date.now()-req.session.emnityFriendsSyncedAt>60000){
+   await syncEmnityFriends(userId);
+   req.session.emnityFriendsSyncedAt=Date.now();
+  }
+  next();
+ }).catch(error=>{console.error("Pixora account/friend sync failed:",error.message);res.status(500).json({error:"Could not load your Pixora account and friends."});});
 }
 app.get("/login",(_req,res)=>res.sendFile(path.join(__dirname,"public","login.html")));
 app.get("/auth/start",(req,res)=>{
@@ -106,9 +126,16 @@ app.post("/api/users/:username/follow",requireApiLogin,async(req,res)=>{
   if(!target.rowCount)return res.status(404).json({error:"That account hasn't joined Pixora yet."});
   const targetId=String(target.rows[0].user_id);
   if(targetId===userId)return res.status(400).json({error:"You can't follow your own account."});
-  const removed=await pool.query("DELETE FROM pixora.follows WHERE follower_id=$1 AND following_id=$2",[userId,targetId]);
+  const removed=await pool.query("UPDATE pixora.follows SET manual_follow=FALSE WHERE follower_id=$1 AND following_id=$2 AND manual_follow=TRUE RETURNING emnity_synced",[userId,targetId]);
   let following=false;
-  if(!removed.rowCount){await pool.query("INSERT INTO pixora.follows(follower_id,following_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[userId,targetId]);following=true;}
+  if(removed.rowCount){
+   await pool.query("DELETE FROM pixora.follows WHERE follower_id=$1 AND following_id=$2 AND manual_follow=FALSE AND emnity_synced=FALSE",[userId,targetId]);
+   const stillFollowing=await pool.query("SELECT 1 FROM pixora.follows WHERE follower_id=$1 AND following_id=$2",[userId,targetId]);
+   following=!!stillFollowing.rowCount;
+  }else{
+   await pool.query("INSERT INTO pixora.follows(follower_id,following_id,manual_follow) VALUES($1,$2,TRUE) ON CONFLICT(follower_id,following_id) DO UPDATE SET manual_follow=TRUE",[userId,targetId]);
+   following=true;
+  }
   const counts=await pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following",[targetId]);
   res.json({following,counts:counts.rows[0]});
  }catch(error){console.error("Pixora follow update failed:",error.message);res.status(500).json({error:"Could not update that follow."});}
@@ -303,6 +330,8 @@ async function start(){
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.accounts(user_id TEXT PRIMARY KEY,username VARCHAR(20) NOT NULL UNIQUE,display_name VARCHAR(32) NOT NULL,site_role VARCHAR(64) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS pixora_accounts_username_lower_idx ON pixora.accounts(LOWER(username))");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.follows(id BIGSERIAL PRIMARY KEY,follower_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,following_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(follower_id,following_id),CHECK(follower_id<>following_id))");
+  await pool.query("ALTER TABLE pixora.follows ADD COLUMN IF NOT EXISTS emnity_synced BOOLEAN NOT NULL DEFAULT FALSE");
+  await pool.query("ALTER TABLE pixora.follows ADD COLUMN IF NOT EXISTS manual_follow BOOLEAN NOT NULL DEFAULT TRUE");
   await pool.query("CREATE INDEX IF NOT EXISTS pixora_follows_following_idx ON pixora.follows(following_id,created_at DESC)");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark','story')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ,CHECK(content_type <> 'spark' OR resource_type='video'))");
   await pool.query("ALTER TABLE pixora.posts DROP CONSTRAINT IF EXISTS posts_content_type_check");
