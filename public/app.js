@@ -56,7 +56,10 @@ async function loadAccount(){
     document.getElementById("profileDisplayName").textContent=displayName;
     document.getElementById("profileUsername").textContent="@"+username;
     document.getElementById("accountStatus").textContent="Emnity account"+(user.siteRole?" · "+String(user.siteRole):"");
-    ["accountAvatar","accountOptionAvatar","profileAvatar"].forEach(id=>setAvatar(id,mark));
+    document.getElementById("settingsDisplayName").textContent=displayName;
+    document.getElementById("settingsUsername").textContent="@"+username;
+    document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
+    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,mark));
     document.documentElement.dataset.account="connected";
   }catch(error){
     signedInUser=null;document.documentElement.dataset.account="disconnected";
@@ -128,12 +131,12 @@ async function loadProfile(){
         });
       }catch(error){results.textContent=error.message;}
     });
-    column.addEventListener("click",async event=>{
+    column.onclick=async event=>{
       const button=event.target.closest("[data-follow-username]");if(!button)return;
       button.disabled=true;
       try{const result=await fetch("/api/users/"+encodeURIComponent(button.dataset.followUsername)+"/follow",{method:"POST",credentials:"same-origin",headers:{Accept:"application/json"}}),payload=await result.json();if(!result.ok)throw new Error(payload.error||"Could not update follow.");showToast(payload.following?"Following @"+button.dataset.followUsername:"Unfollowed @"+button.dataset.followUsername);await loadProfile();}
       catch(error){button.disabled=false;showToast(error.message);}
-    },{once:true});
+    };
   }catch(error){column.innerHTML='<div class="empty-feed"><h2>Could not load your account</h2><p>Refresh the page and try again.</p></div>';showToast(error.message);}
 }
 function openSettings(tab="personal"){
