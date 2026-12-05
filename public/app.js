@@ -10,10 +10,10 @@ function showToast(message) {
 const viewCopy = {
   home:["Your feed","Your Emnity connections and Pixora moments, in one place."],
   following:["Following","The latest posts and Sparks from people you follow."],
-  explore:["Explore","Discover new Pixora moments."],
+  explore:["Explore","Discover recent posts and Sparks from the Pixora community."],
   sparks:["Sparks","Short videos, made to catch your attention."],
-  messages:["Messages","Pixora conversations will be built separately from Emnity messages."],
-  notifications:["Notifications","Your Pixora activity will appear here."],
+  messages:["Messages","Private conversations on Pixora."],
+  notifications:["Notifications","Updates from your Pixora conversations and community."],
   profile:["Your profile","Your Pixora profile will use your linked Emnity identity."],
   saved:["Saved","Your bookmarked Pixora moments."]
 };
@@ -31,10 +31,13 @@ function setView(view) {
   document.getElementById("homeSparksSection").classList.toggle("hidden",view!=="home");
   document.getElementById("accountMenu").classList.add("hidden");
   document.getElementById("accountMenuToggle").setAttribute("aria-expanded","false");
+  document.getElementById("feedSwitch").classList.toggle("hidden",!["home","following"].includes(view));
   if(view==="home"){loadPosts("all");loadStories();loadHomeSparks();}
   else if(view==="sparks"||view==="saved"||view==="following") loadPosts(view==="sparks"?"spark":view==="saved"?"saved":"following");
   else if(view==="profile") loadProfile();
-  else showToast(copy[0]+" is queued for its feature stage.");
+  else if(view==="explore") loadExplore();
+  else if(view==="messages") loadConversations();
+  else if(view==="notifications") loadNotifications();
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
 document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener("click",()=>{const mode=button.dataset.feed;document.querySelectorAll("[data-feed]").forEach(item=>item.classList.toggle("selected",item===button));setView(mode==="following"?"following":"home");}));
@@ -439,6 +442,33 @@ async function loadHomeSparks(){
   data.posts.forEach(post=>column.append(createPostCard(post)));
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
  }catch(error){if(requestId!==homeSparksRequestSequence||activeView!=="home")return;const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent=error.message;column.replaceChildren(empty);}
+}
+
+
+let activeConversationId=null;
+async function loadExplore(){
+ const column=document.getElementById("feedColumn");column.classList.remove("sparks-mode");column.replaceChildren();const grid=document.createElement("div");grid.className="explore-grid";
+ try{const r=await fetch("/api/explore",{credentials:"same-origin",cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Explore couldn't load.");if(!d.posts.length){const empty=document.createElement("div");empty.className="empty-feed";const h=document.createElement("h2");h.textContent="Nothing to explore yet";const p=document.createElement("p");p.textContent="Recent posts and Sparks from the Pixora community will appear here.";empty.append(h,p);column.append(empty);return;}d.posts.forEach(post=>{const tile=document.createElement("button");tile.type="button";tile.className="explore-tile";const media=document.createElement(post.resourceType==="video"?"video":"img");media.src=post.secureUrl;media.className="explore-media";media.muted=true;media.playsInline=true;media.loading="lazy";if(post.resourceType==="video")media.preload="metadata";else media.alt=post.caption||"Pixora post";const label=document.createElement("span");label.textContent="@"+post.username;tile.append(media,label);tile.addEventListener("click",()=>{setView(post.contentType==="spark"?"sparks":"home");});grid.append(tile);});column.append(grid);}
+ catch(e){const empty=document.createElement("div");empty.className="empty-feed";empty.textContent=e.message;column.append(empty);}
+}
+async function loadConversations(openId=null){
+ const column=document.getElementById("feedColumn");column.classList.remove("sparks-mode");column.replaceChildren();const shell=document.createElement("section");shell.className="messages-shell";const sidebar=document.createElement("div");sidebar.className="messages-list";const heading=document.createElement("h2");heading.textContent="Your messages";sidebar.append(heading);
+ const start=document.createElement("form");start.className="message-start";const user=document.createElement("input");user.placeholder="Start chat with @username";user.setAttribute("aria-label","Pixora username");const go=document.createElement("button");go.textContent="Start";start.append(user,go);sidebar.append(start);
+ const thread=document.createElement("section");thread.className="message-thread";const hint=document.createElement("div");hint.className="message-empty";hint.textContent="Choose a conversation or start a new one.";thread.append(hint);shell.append(sidebar,thread);column.append(shell);
+ start.addEventListener("submit",async e=>{e.preventDefault();if(!user.value.trim())return;go.disabled=true;try{const r=await fetch("/api/conversations",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:user.value.trim()})}),d=await r.json();if(!r.ok)throw new Error(d.error);await loadConversations(d.conversationId);}catch(err){showToast(err.message);}finally{go.disabled=false;}});
+ try{const r=await fetch("/api/conversations",{credentials:"same-origin",cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Messages couldn't load.");if(!d.conversations.length){const p=document.createElement("p");p.className="message-muted";p.textContent="No conversations yet.";sidebar.append(p);}d.conversations.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="conversation-row";const strong=document.createElement("strong");strong.textContent=c.displayName||c.username;const small=document.createElement("small");small.textContent=c.lastMessage||"Start the conversation";b.append(strong,small);if(c.unreadCount){const badge=document.createElement("i");badge.textContent=c.unreadCount;b.append(badge);}b.addEventListener("click",()=>openConversation(c.id,thread));sidebar.append(b);});if(openId)openConversation(openId,thread);}
+ catch(e){const p=document.createElement("p");p.className="message-muted";p.textContent=e.message;sidebar.append(p);}
+}
+async function openConversation(id,thread){
+ activeConversationId=id;thread.replaceChildren();const top=document.createElement("div");top.className="thread-top";top.textContent="Conversation";const list=document.createElement("div");list.className="message-history";const form=document.createElement("form");form.className="message-compose";const input=document.createElement("input");input.placeholder="Write a message…";input.maxLength=2000;input.setAttribute("aria-label","Message");const send=document.createElement("button");send.textContent="Send";form.append(input,send);thread.append(top,list,form);
+ async function refresh(){const r=await fetch("/api/conversations/"+id+"/messages",{credentials:"same-origin",cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error);list.replaceChildren();d.messages.forEach(m=>{const bubble=document.createElement("p");bubble.className="message-bubble"+(m.senderId===String(signedInUser?.id)?" mine":"");bubble.textContent=m.body;const meta=document.createElement("small");meta.textContent="@"+m.username+" · "+new Date(m.createdAt).toLocaleString();bubble.append(meta);list.append(bubble);});list.scrollTop=list.scrollHeight;}
+ try{await refresh();}catch(e){showToast(e.message);}
+ form.addEventListener("submit",async e=>{e.preventDefault();const body=input.value.trim();if(!body)return;send.disabled=true;try{const r=await fetch("/api/conversations/"+id+"/messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({body})}),d=await r.json();if(!r.ok)throw new Error(d.error);input.value="";await refresh();}catch(err){showToast(err.message);}finally{send.disabled=false;}});
+}
+async function loadNotifications(){
+ const column=document.getElementById("feedColumn");column.classList.remove("sparks-mode");column.replaceChildren();const list=document.createElement("section");list.className="notifications-list";column.append(list);
+ try{const r=await fetch("/api/notifications",{credentials:"same-origin",cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error);if(!d.notifications.length){const empty=document.createElement("div");empty.className="empty-feed";empty.textContent="You're all caught up. New Pixora activity will show here.";list.append(empty);}d.notifications.forEach(n=>{const item=document.createElement("article");item.className="notification-item"+(n.read?"":" unread");const title=document.createElement("strong");title.textContent=n.kind==="message"?"New message from @"+(n.username||"someone"):"Pixora activity";const body=document.createElement("p");body.textContent=n.body;const time=document.createElement("small");time.textContent=new Date(n.createdAt).toLocaleString();item.append(title,body,time);list.append(item);});await fetch("/api/notifications/read",{method:"POST",credentials:"same-origin"});}
+ catch(e){const p=document.createElement("p");p.textContent=e.message;list.append(p);}
 }
 
 async function loadPosts(type){
