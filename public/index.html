@@ -98,6 +98,17 @@
     <button class="active" data-view="home">⌂<small>Home</small></button><button data-view="explore">⌕<small>Explore</small></button><button data-view="reels">▣<small>Reels</small></button><button data-view="messages">▤<small>Messages</small></button><button data-view="profile">◎<small>Profile</small></button>
   </nav>
 
+  <section class="studio-backdrop hidden" id="studioBackdrop" aria-hidden="true">
+    <div class="studio-dialog" role="dialog" aria-modal="true" aria-labelledby="studioTitle">
+      <header class="studio-header"><div><p class="eyebrow">CREATE SOMETHING</p><h2 id="studioTitle">New Pixora moment</h2></div><button class="studio-close" id="studioClose" aria-label="Close">×</button></header>
+      <p class="studio-help">Choose a photo or video from your device. On supported phones, you can also use the camera from the file picker.</p>
+      <label class="studio-picker" for="mediaFile"><span class="studio-picker-icon">＋</span><strong>Choose photo or video</strong><small>JPG, PNG, WEBP, GIF, MP4, MOV, or WEBM · up to 50 MB</small></label>
+      <input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" hidden>
+      <div class="studio-preview-wrap hidden" id="studioPreviewWrap"><img id="studioImagePreview" class="studio-preview hidden" alt="Selected media preview"><video id="studioVideoPreview" class="studio-preview hidden" controls playsinline></video><label class="studio-caption-label" for="studioOverlay">Text overlay preview</label><input id="studioOverlay" class="studio-overlay-input" maxlength="100" placeholder="Add text to your moment..."><div class="studio-overlay-preview" id="studioOverlayPreview"></div></div>
+      <p class="studio-status" id="studioStatus" role="status">Your media will be uploaded privately to your Pixora Cloudinary space. It won't be published yet.</p>
+      <div class="studio-actions"><button class="studio-secondary" id="studioCancel">Cancel</button><button class="studio-upload" id="studioUpload" disabled>Upload media</button></div>
+    </div>
+  </section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/app.js?v=2" defer></script>
 </body>
