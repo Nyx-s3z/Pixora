@@ -106,7 +106,7 @@ app.get("/api/posts",requireApiLogin,async(req,res)=>{
  try{
   const values=[];let where="";
   if(type!=="all"){values.push(type);where="WHERE content_type=$"+values.length;}
-  if(before&&/^\\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"id<$"+values.length;}
+  if(before&&/^\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"id<$"+values.length;}
   values.push(limit);
   const result=await pool.query("SELECT id,username,display_name,content_type,resource_type,secure_url,caption,overlay_text,created_at FROM pixora.posts "+where+" ORDER BY id DESC LIMIT $"+values.length,values);
   res.json({posts:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,contentType:row.content_type,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at}))});
