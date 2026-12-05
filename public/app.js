@@ -202,7 +202,7 @@ const videoPreview=document.getElementById("studioVideoPreview");
 const contentType=document.getElementById("contentType");
 let selectedMedia=null,previewUrl=null;
 function resetStudio(){
- clearPreviewUrl();selectedMedia=null;mediaFile.value="";studioCaption.value="";studioOverlay.value="";contentType.value="post";
+ clearPreviewUrl();selectedMedia=null;mediaFile.value="";document.getElementById("studioCaption").value="";document.getElementById("studioOverlay").value="";contentType.value="post";
  studioPreviewWrap.classList.add("hidden");imagePreview.classList.add("hidden");videoPreview.classList.add("hidden");
  imagePreview.removeAttribute("src");videoPreview.pause();videoPreview.removeAttribute("src");videoPreview.load();
  document.getElementById("studioOverlayPreview").textContent="";document.getElementById("studioOverlayPreview").classList.remove("visible");
