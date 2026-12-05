@@ -38,8 +38,11 @@
           <span class="account-copy"><strong id="accountName">Loading account…</strong><small id="accountStatus">Checking Emnity session</small></span>
           <span class="switch-chevron">⌄</span>
         </button>
+        <button class="account-menu-toggle" id="accountMenuToggle" aria-label="Open account menu" aria-expanded="false">⌃</button>
         <div class="account-menu hidden" id="accountMenu">
-          <div class="menu-heading">Your Emnity account</div>
+          <div class="menu-heading">Your Pixora</div>
+          <button class="account-menu-item" id="accountMenuProfile">◎ <span>Your account</span></button>
+          <button class="account-menu-item" id="accountMenuSettings">⚙ <span>Settings</span></button>
           <div class="account-option"><span class="avatar avatar-me" id="accountOptionAvatar">?</span><span><b id="accountUsername">@loading</b><small id="accountDisplayName">Loading profile…</small></span><span class="check">✓</span></div>
           <div class="menu-divider"></div>
           <button class="add-account" id="signOutButton">↗ Sign out of Pixora</button>
@@ -109,6 +112,29 @@
       <div class="studio-preview-wrap hidden" id="studioPreviewWrap"><img id="studioImagePreview" class="studio-preview hidden" alt="Selected media preview"><video id="studioVideoPreview" class="studio-preview hidden" controls playsinline></video><label class="studio-caption-label" for="studioCaption">Caption</label><textarea id="studioCaption" class="studio-caption-input" maxlength="2200" rows="3" placeholder="Write a caption..."></textarea><label class="studio-caption-label" for="studioOverlay">Text overlay</label><input id="studioOverlay" class="studio-overlay-input" maxlength="100" placeholder="Add text to your moment..."><div class="studio-overlay-preview" id="studioOverlayPreview"></div></div>
       <p class="studio-status" id="studioStatus" role="status">Your media will be uploaded securely and saved to your Pixora feed when you publish.</p>
       <div class="studio-actions"><button class="studio-secondary" id="studioCancel">Cancel</button><button class="studio-upload" id="studioUpload" disabled>Publish</button></div>
+    </div>
+  </section>
+  <section class="settings-backdrop hidden" id="settingsBackdrop" aria-hidden="true">
+    <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="settings-dialog-header"><div><p class="eyebrow">ACCOUNT & COMMUNITY</p><h2 id="settingsTitle">Settings</h2></div><button class="studio-close" id="settingsClose" aria-label="Close settings">×</button></header>
+      <div class="settings-dialog-body">
+        <nav class="settings-menu" aria-label="Account settings">
+          <button class="settings-menu-item active" data-settings-tab="personal">◎ <span>My profile</span></button>
+          <button class="settings-menu-item" data-settings-tab="plus">✦ <span>Emnity Plus</span></button>
+          <button class="settings-menu-item" data-settings-tab="moderation">◇ <span>Moderation</span></button>
+          <button class="settings-menu-item" data-settings-tab="terms">▤ <span>Terms &amp; Conditions</span></button>
+          <button class="settings-menu-item" data-settings-tab="site">♙ <span>Site roles</span></button>
+          <button class="settings-menu-item" data-settings-tab="announcements">◉ <span>Announcements</span></button>
+        </nav>
+        <div class="settings-content">
+          <section class="settings-panel" data-settings-panel="personal"><h3>Personal settings</h3><p>Pixora uses your linked Emnity identity. Your display name, username, and profile picture are synced from Emnity Social.</p><div class="settings-identity"><span class="avatar avatar-me" id="settingsAvatar">?</span><div><strong id="settingsDisplayName">Loading…</strong><small id="settingsUsername">@loading</small></div></div><a class="settings-external-link" href="https://emnity-social-production.up.railway.app" target="_blank" rel="noopener noreferrer">Manage your Emnity profile ↗</a><h3>Pixora account</h3><p>Your Pixora posts, Sparks, likes, comments, saves, followers, and following are connected to this signed-in account.</p></section>
+          <section class="settings-panel hidden" data-settings-panel="plus"><h3>Emnity Plus</h3><p>Emnity Plus membership and account-wide customizations are managed by Emnity Social.</p><a class="settings-external-link" href="https://emnity-social-production.up.railway.app" target="_blank" rel="noopener noreferrer">Open Emnity Social ↗</a></section>
+          <section class="settings-panel hidden" data-settings-panel="moderation"><h3>Moderation</h3><p>Keep Pixora welcoming: interact respectfully, share content you have permission to post, and report content that appears unsafe or violates community rules.</p><p>Pixora moderation controls will appear here as reporting and account-safety tools are added.</p></section>
+          <section class="settings-panel hidden" data-settings-panel="terms"><h3>Terms &amp; Conditions</h3><p>Use Pixora responsibly. You are responsible for the content you upload and must have the rights and permission needed to share it.</p><p>Do not use Pixora to harass others, impersonate people, or post unlawful or harmful content.</p></section>
+          <section class="settings-panel hidden" data-settings-panel="site"><h3>Site roles</h3><p>Your current Emnity site role is shown below. Role management remains restricted to authorized Emnity administrators.</p><div class="settings-role-value" id="settingsSiteRole">Member</div></section>
+          <section class="settings-panel hidden" data-settings-panel="announcements"><h3>Announcements</h3><p>Pixora announcements and product updates will appear here.</p><div class="settings-empty">No announcements yet.</div></section>
+        </div>
+      </div>
     </div>
   </section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
