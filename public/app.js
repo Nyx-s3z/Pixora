@@ -21,10 +21,12 @@ function setView(view) {
   document.getElementById("pageTitle").textContent=copy[0]+".";
   document.getElementById("pageSubtitle").textContent=copy[1];
   document.querySelectorAll("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
-  document.getElementById("storiesSection").classList.toggle("hidden",view==="sparks"||view==="profile");
+  document.getElementById("storiesSection").classList.toggle("hidden",view!=="home");
+  document.getElementById("homeSparksSection").classList.toggle("hidden",view!=="home");
   document.getElementById("accountMenu").classList.add("hidden");
   document.getElementById("accountMenuToggle").setAttribute("aria-expanded","false");
-  if(view==="home"||view==="sparks"||view==="saved") loadPosts(view==="sparks"?"spark":view==="saved"?"saved":"all");
+  if(view==="home"){loadPosts("all");loadStories();loadHomeSparks();}
+  else if(view==="sparks"||view==="saved") loadPosts(view==="sparks"?"spark":"saved");
   else if(view==="profile") loadProfile();
   else showToast(copy[0]+" is queued for its feature stage.");
 }
@@ -168,12 +170,14 @@ const videoPreview=document.getElementById("studioVideoPreview");
 const contentType=document.getElementById("contentType");
 let selectedMedia=null,previewUrl=null;
 function closeStudio(){studioBackdrop.classList.add("hidden");studioBackdrop.setAttribute("aria-hidden","true");}
-function openStudio(){
+function openStudio(type="post"){
   if(!signedInUser){showToast("Your Emnity account is still loading. Refresh if this continues.");return;}
+  contentType.value=type;
   studioBackdrop.classList.remove("hidden");studioBackdrop.setAttribute("aria-hidden","false");
 }
 function clearPreviewUrl(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;}
-document.getElementById("createButton").addEventListener("click",openStudio);
+document.getElementById("createButton").addEventListener("click",()=>openStudio("post"));
+document.getElementById("addStory").addEventListener("click",()=>openStudio("story"));
 document.getElementById("studioClose").addEventListener("click",closeStudio);
 document.getElementById("studioCancel").addEventListener("click",closeStudio);
 studioBackdrop.addEventListener("click",event=>{if(event.target===studioBackdrop)closeStudio();});
@@ -230,7 +234,7 @@ studioUpload.addEventListener("click",async()=>{
     const uploadResponse=await fetch("https://api.cloudinary.com/v1_1/"+encodeURIComponent(signatureData.cloudName)+"/"+resourceType+"/upload",{method:"POST",body:formData});
     const uploadData=await uploadResponse.json();
     if(!uploadResponse.ok)throw new Error(uploadData.error&&uploadData.error.message?uploadData.error.message:"Cloudinary upload failed.");
-    studioStatus.textContent="Saving your Pixora "+(selectedType==="spark"?"Spark":"post")+"…";
+    studioStatus.textContent="Saving your Pixora "+(selectedType==="spark"?"Spark":selectedType==="story"?"Story":"post")+"…";
     const publishResponse=await fetch("/api/posts",{
       method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},
       body:JSON.stringify({publicId:uploadData.public_id,resourceType:uploadData.resource_type,contentType:selectedType,
@@ -238,9 +242,9 @@ studioUpload.addEventListener("click",async()=>{
     });
     const publishData=await publishResponse.json();
     if(!publishResponse.ok)throw new Error(publishData.error||"Your media uploaded, but Pixora couldn't publish it.");
-    studioStatus.textContent="Published! Your "+(selectedType==="spark"?"Spark":"post")+" is now in Pixora.";
-    studioUpload.textContent="Published ✓";showToast(selectedType==="spark"?"Spark published!":"Post published!");
-    await loadPosts(selectedType==="spark"?"spark":"all");
+    studioStatus.textContent="Published! Your "+(selectedType==="spark"?"Spark":selectedType==="story"?"Story":"post")+" is now in Pixora.";
+    studioUpload.textContent="Published ✓";showToast(selectedType==="spark"?"Spark published!":selectedType==="story"?"Story published!":"Post published!");
+    if(selectedType==="story"){await loadStories();}else{await loadPosts(selectedType==="spark"?"spark":"all");if(selectedType==="spark")await loadHomeSparks();}
   }catch(error){
     studioStatus.textContent=error.message||"Publishing failed. Please try again.";
     studioUpload.disabled=false;studioUpload.textContent="Try again";
@@ -298,6 +302,27 @@ function createPostCard(post){
  form.addEventListener("submit",async e=>{e.preventDefault();try{await postAction("/api/posts/"+post.id+"/comments",{body:input.value});input.value="";comments.dataset.loaded="";await showComments(post.id,comments);comments.dataset.loaded="1";showToast("Comment posted!");}catch(error){showToast(error.message);}});
  card.append(comments,form);return card;
 }
+
+let activeStories=[],activeStoryIndex=0;
+async function loadStories(){
+ const row=document.getElementById("storiesRow");row.replaceChildren();
+ try{const response=await fetch("/api/stories",{credentials:"same-origin",cache:"no-store"}),data=await response.json();if(!response.ok)throw new Error(data.error||"Stories couldn't be loaded.");activeStories=data.stories||[];
+ const add=document.createElement("button");add.type="button";add.className="story-add-card";add.innerHTML='<span>＋</span><small>Your story</small>';add.addEventListener("click",()=>openStudio("story"));row.append(add);
+ if(!activeStories.length){const empty=document.createElement("div");empty.className="stories-empty-copy";empty.textContent="No active Stories yet. Share a photo or video — it disappears after 24 hours.";row.append(empty);return;}
+ activeStories.forEach((story,index)=>{const button=document.createElement("button");button.type="button";button.className="story-card";button.setAttribute("aria-label","View story by "+story.username);const ring=document.createElement("span");ring.className="story-ring";if(story.resourceType==="video"){const video=document.createElement("video");video.src=story.secureUrl;video.muted=true;video.playsInline=true;video.preload="metadata";ring.append(video);}else{const image=document.createElement("img");image.src=story.secureUrl;image.alt="";ring.append(image);}const name=document.createElement("small");name.textContent=story.username;button.append(ring,name);button.addEventListener("click",()=>openStory(index));row.append(button);});
+ }catch(error){const empty=document.createElement("div");empty.className="stories-empty-copy";empty.textContent=error.message;row.append(empty);}
+}
+function openStory(index){if(!activeStories.length)return;activeStoryIndex=(index+activeStories.length)%activeStories.length;renderStoryViewer();const modal=document.getElementById("storyViewer");modal.classList.remove("hidden");modal.setAttribute("aria-hidden","false");}
+function renderStoryViewer(){const story=activeStories[activeStoryIndex],stage=document.getElementById("storyViewerMedia");stage.replaceChildren();const media=document.createElement(story.resourceType==="video"?"video":"img");media.src=story.secureUrl;media.className="story-viewer-media";if(story.resourceType==="video"){media.autoplay=true;media.muted=true;media.loop=true;media.playsInline=true;media.controls=true;}else media.alt=story.caption||"Pixora Story";stage.append(media);document.getElementById("storyViewerName").textContent=story.displayName||story.username;document.getElementById("storyViewerHandle").textContent="@"+story.username+" · "+new Date(story.createdAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});document.getElementById("storyViewerCaption").textContent=story.caption||"";}
+function closeStoryViewer(){const modal=document.getElementById("storyViewer");modal.classList.add("hidden");modal.setAttribute("aria-hidden","true");document.getElementById("storyViewerMedia").replaceChildren();}
+document.getElementById("storyViewerClose").addEventListener("click",closeStoryViewer);
+document.getElementById("storyViewerPrev").addEventListener("click",()=>{activeStoryIndex=(activeStoryIndex-1+activeStories.length)%activeStories.length;renderStoryViewer();});
+document.getElementById("storyViewerNext").addEventListener("click",()=>{activeStoryIndex=(activeStoryIndex+1)%activeStories.length;renderStoryViewer();});
+document.getElementById("storyViewer").addEventListener("click",event=>{if(event.target.id==="storyViewer")closeStoryViewer();});
+document.getElementById("allStories").addEventListener("click",()=>{if(activeStories.length)openStory(0);else openStudio("story");});
+document.getElementById("storiesRow").addEventListener("wheel",event=>{if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.currentTarget.scrollLeft+=event.deltaY;event.preventDefault();}},{passive:false});
+async function loadHomeSparks(){const column=document.getElementById("homeSparksFeed");column.replaceChildren();try{const response=await fetch("/api/posts?type=spark&limit=12",{credentials:"same-origin",cache:"no-store"}),data=await response.json();if(!response.ok)throw new Error(data.error||"Sparks couldn't be loaded.");if(!data.posts.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}data.posts.forEach(post=>column.append(createPostCard(post)));if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}}catch(error){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent=error.message;column.append(empty);}}
+
 async function loadPosts(type){
   const column=document.getElementById("feedColumn");
   column.classList.toggle("sparks-mode",type==="spark");
@@ -322,9 +347,8 @@ async function loadPosts(type){
     empty.append(title,copy);column.replaceChildren(empty);
   }
 }
-document.getElementById("addStory")?.addEventListener("click",()=>showToast("Stories are planned for a later feature stage."));
-document.getElementById("allStories").addEventListener("click",()=>showToast("Stories will appear here when that feature is built."));
+
 fetch("/api/health",{cache:"no-store"}).then(response=>response.json()).then(health=>{
   document.documentElement.dataset.database=health.database==="connected"?"connected":"disconnected";
 }).catch(()=>{document.documentElement.dataset.database="disconnected";});
-loadAccount().then(()=>loadPosts("all"));
+loadAccount().then(()=>{loadPosts("all");loadStories();loadHomeSparks();});
