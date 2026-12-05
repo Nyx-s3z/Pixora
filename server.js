@@ -97,6 +97,115 @@ app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
  res.json({cloudName,apiKey,uploadPreset,resourceType,timestamp,folder:params.folder,allowedFormats:params.allowed_formats,signature});
 });
 
+
+
+function validPostId(value){return /^\\d{1,18}$/.test(String(value||""));}
+app.post("/api/posts/:postId/like",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId),userId=String(req.session.user.id);
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ try{
+  const exists=await pool.query("SELECT 1 FROM pixora.posts WHERE id=$1",[postId]);
+  if(!exists.rowCount)return res.status(404).json({error:"Post not found."});
+  const removed=await pool.query("DELETE FROM pixora.post_likes WHERE post_id=$1 AND user_id=$2",[postId,userId]);
+  let liked=false;
+  if(!removed.rowCount){await pool.query("INSERT INTO pixora.post_likes(post_id,user_id,username) VALUES($1,$2,$3) ON CONFLICT(post_id,user_id) DO NOTHING",[postId,userId,String(req.session.user.username)]);liked=true;}
+  const count=await pool.query("SELECT COUNT(*)::int AS count FROM pixora.post_likes WHERE post_id=$1",[postId]);
+  res.json({liked,likeCount:count.rows[0].count});
+ }catch(error){console.error("Pixora like failed:",error.message);res.status(500).json({error:"Could not update like."});}
+});
+app.get("/api/posts/:postId/comments",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId);
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ try{
+  const result=await pool.query("SELECT id,username,display_name,body,created_at FROM pixora.post_comments WHERE post_id=$1 ORDER BY id ASC LIMIT 100",[postId]);
+  res.json({comments:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,body:row.body,createdAt:row.created_at}))});
+ }catch(error){console.error("Pixora comments read failed:",error.message);res.status(500).json({error:"Could not load comments."});}
+});
+app.post("/api/posts/:postId/comments",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId),body=String(req.body.body||"").trim();
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ if(!body||body.length>1000)return res.status(400).json({error:"Comments must be between 1 and 1,000 characters."});
+ try{
+  const inserted=await pool.query("INSERT INTO pixora.post_comments(post_id,user_id,username,display_name,body) SELECT id,$2,$3,$4,$5 FROM pixora.posts WHERE id=$1 RETURNING id,username,display_name,body,created_at",[postId,String(req.session.user.id),String(req.session.user.username),String(req.session.user.displayName||req.session.user.username),body]);
+  if(!inserted.rowCount)return res.status(404).json({error:"Post not found."});
+  const row=inserted.rows[0];res.status(201).json({comment:{id:String(row.id),username:row.username,displayName:row.display_name,body:row.body,createdAt:row.created_at}});
+ }catch(error){console.error("Pixora comment create failed:",error.message);res.status(500).json({error:"Could not publish comment."});}
+});
+app.post("/api/posts/:postId/save",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId),userId=String(req.session.user.id);
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ try{
+  const exists=await pool.query("SELECT 1 FROM pixora.posts WHERE id=$1",[postId]);
+  if(!exists.rowCount)return res.status(404).json({error:"Post not found."});
+  const removed=await pool.query("DELETE FROM pixora.post_saves WHERE post_id=$1 AND user_id=$2",[postId,userId]);
+  let saved=false;
+  if(!removed.rowCount){await pool.query("INSERT INTO pixora.post_saves(post_id,user_id) VALUES($1,$2) ON CONFLICT(post_id,user_id) DO NOTHING",[postId,userId]);saved=true;}
+  res.json({saved});
+ }catch(error){console.error("Pixora save failed:",error.message);res.status(500).json({error:"Could not update saved posts."});}
+});
+app.post("/api/posts/:postId/share",requireApiLogin,async(req,res)=>{
+ const postId=String(req.params.postId);
+ if(!validPostId(postId))return res.status(400).json({error:"Invalid post."});
+ try{
+  const result=await pool.query("INSERT INTO pixora.post_shares(post_id,user_id) SELECT id,$2 FROM pixora.posts WHERE id=$1 RETURNING id",[postId,String(req.session.user.id)]);
+  if(!result.rowCount)return res.status(404).json({error:"Post not found."});
+  const count=await pool.query("SELECT COUNT(*)::int AS count FROM pixora.post_shares WHERE post_id=$1",[postId]);
+  res.json({shareCount:count.rows[0].count});
+ }catch(error){console.error("Pixora share failed:",error.message);res.status(500).json({error:"Could not record share."});}
+});
+
+app.get("/api/posts",requireApiLogin,async(req,res)=>{
+ const type=String(req.query.type||"all");
+ if(!["all","post","spark","saved"].includes(type))return res.status(400).json({error:"Invalid feed type."});
+ const limit=Math.min(Math.max(Number(req.query.limit)||20,1),30);
+ const before=req.query.before?String(req.query.before):null;
+ try{
+  const values=[String(req.session.user.id)];let where="";
+  if(type==="saved")where="WHERE EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)";
+  else if(type!=="all"){values.push(type);where="WHERE p.content_type=$"+values.length;}
+  if(before&&/^\\d+$/.test(before)){values.push(before);where+=(where?" AND ":"WHERE ")+"p.id<$"+values.length;}
+  values.push(limit);
+  const result=await pool.query("SELECT p.id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,(SELECT COUNT(*)::int FROM pixora.post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_likes l WHERE l.post_id=p.id AND l.user_id=$1)) AS liked,(SELECT COUNT(*)::int FROM pixora.post_comments c WHERE c.post_id=p.id) AS comment_count,(SELECT EXISTS(SELECT 1 FROM pixora.post_saves s WHERE s.post_id=p.id AND s.user_id=$1)) AS saved,(SELECT COUNT(*)::int FROM pixora.post_shares sh WHERE sh.post_id=p.id) AS share_count FROM pixora.posts p "+where+" ORDER BY p.id DESC LIMIT $"+values.length,values);
+  res.json({posts:result.rows.map(row=>({id:String(row.id),username:row.username,displayName:row.display_name,contentType:row.content_type,resourceType:row.resource_type,secureUrl:row.secure_url,caption:row.caption,overlayText:row.overlay_text,createdAt:row.created_at,likeCount:row.like_count,liked:row.liked,commentCount:row.comment_count,saved:row.saved,shareCount:row.share_count}))});
+ }catch(error){console.error("Pixora posts query failed:",error.message);res.status(500).json({error:"Could not load Pixora posts."});}
+});
+
+app.post("/api/posts",requireApiLogin,async(req,res)=>{
+ const user=req.session.user;
+ const publicId=String(req.body.publicId||"");
+ const resourceType=String(req.body.resourceType||"");
+ const contentType=String(req.body.contentType||"");
+ const caption=String(req.body.caption||"").trim().slice(0,2200);
+ const overlayText=String(req.body.overlayText||"").trim().slice(0,100);
+ if(!["image","video"].includes(resourceType)||!["post","spark"].includes(contentType))return res.status(400).json({error:"Choose a valid post type and media type."});
+ if(contentType==="spark"&&resourceType!=="video")return res.status(400).json({error:"Sparks must contain a video."});
+ if(!/^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,240}$/.test(publicId)||publicId.includes(".."))return res.status(400).json({error:"That uploaded media could not be verified."});
+ const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+ if(!cloudName||!apiKey||!apiSecret)return res.status(503).json({error:"Cloudinary is not fully configured."});
+ try{
+  const encodedId=publicId.split("/").map(encodeURIComponent).join("/");
+  const assetUrl="https://api.cloudinary.com/v1_1/"+encodeURIComponent(cloudName)+"/resources/"+resourceType+"/upload/"+encodedId;
+  const assetResponse=await fetch(assetUrl,{headers:{Authorization:"Basic "+Buffer.from(apiKey+":"+apiSecret).toString("base64")}});
+  if(!assetResponse.ok)return res.status(400).json({error:"Pixora couldn't verify the uploaded media. Please upload it again."});
+  const asset=await assetResponse.json();
+  const allowedFormats=["gif","jpg","jpeg","mov","mp4","png","webm","webp"];
+  const inPixoraFolder=asset.asset_folder==="pixora"||asset.folder==="pixora"||publicId.startsWith("pixora/");
+  const expectedPrefix="https://res.cloudinary.com/"+cloudName+"/";
+  if(asset.public_id!==publicId||asset.resource_type!==resourceType||!inPixoraFolder||!String(asset.secure_url||"").startsWith(expectedPrefix)||!allowedFormats.includes(String(asset.format||"").toLowerCase())){
+   return res.status(400).json({error:"The uploaded media doesn't match Pixora's upload requirements."});
+  }
+  if(Number(asset.bytes)>50*1024*1024)return res.status(413).json({error:"Media must be 50 MB or smaller."});
+  const inserted=await pool.query(
+   "INSERT INTO pixora.posts(author_id,username,display_name,content_type,resource_type,public_id,secure_url,format,bytes,duration,caption,overlay_text) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+   [String(user.id),String(user.username),String(user.displayName||user.username),contentType,resourceType,publicId,asset.secure_url,String(asset.format),Number(asset.bytes),asset.duration?Number(asset.duration):null,caption,overlayText]
+  );
+  res.status(201).json({ok:true,id:String(inserted.rows[0].id),contentType});
+ }catch(error){
+  if(error.code==="23505")return res.status(409).json({error:"This media has already been published."});
+  console.error("Pixora publish failed:",error.message);res.status(500).json({error:"Could not publish your Pixora content."});
+ }
+});
+
 app.get("/api/health",async(_req,res)=>{
  let database="unavailable";
  try{await pool.query("SELECT 1");database="connected";}catch(error){console.error("Pixora database health check failed:",error.message);}
@@ -110,6 +219,13 @@ let server;
 async function start(){
  try{
   await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),CHECK(content_type <> 'spark' OR resource_type='video'))");
+  await pool.query('CREATE INDEX IF NOT EXISTS pixora_posts_feed_idx ON pixora.posts(content_type,id DESC)');
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_likes(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(post_id,user_id))");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_comments(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,body VARCHAR(1000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS pixora_comments_post_idx ON pixora.post_comments(post_id,id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_saves(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(post_id,user_id))");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_shares(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   server=app.listen(PORT,"0.0.0.0",()=>console.log("Pixora is running on port "+PORT));
  }catch(error){
   console.error("Pixora database initialization failed:",error.message);
