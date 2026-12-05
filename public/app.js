@@ -49,7 +49,13 @@ function initials(name,username) {
   const source=String(name||username||"?").trim(),words=source.split(/\s+/).filter(Boolean);
   return (words.length>1?words[0][0]+words[1][0]:source.slice(0,2)).toUpperCase();
 }
-function setAvatar(id,value){const element=document.getElementById(id);if(element)element.textContent=value;}
+function setAvatar(id,value){
+ const element=document.getElementById(id);if(!element)return;
+ if(value&&/^https:\/\//i.test(value)||value&&/^data:image\//i.test(value)){
+  element.textContent="";element.style.backgroundImage="url("+JSON.stringify(value).slice(1,-1)+")";element.style.backgroundSize="cover";element.style.backgroundPosition="center";element.classList.add("has-avatar-image");
+ }else{element.style.backgroundImage="";element.classList.remove("has-avatar-image");element.textContent=value||"?";}
+}
+let pixoraAvatarUrl=null,emnityAvatarUrl=null;
 let signedInUser=null;
 async function loadAccount(){
   try{
@@ -58,7 +64,7 @@ async function loadAccount(){
     const data=await response.json();
     if(!data.user||!data.user.username)throw new Error("No signed-in Emnity account was returned.");
     const user=data.user;signedInUser=user;
-    const username=String(user.username),displayName=String(user.displayName||username),mark=initials(displayName,username);
+    const username=String(user.username),displayName=String(user.displayName||username),mark=initials(displayName,username);emnityAvatarUrl=user.avatarData||null;
     document.getElementById("accountName").textContent=displayName;
     document.getElementById("accountUsername").textContent="@"+username;
     document.getElementById("accountDisplayName").textContent=displayName;
@@ -68,7 +74,7 @@ async function loadAccount(){
     document.getElementById("settingsDisplayName").textContent=displayName;
     document.getElementById("settingsUsername").textContent="@"+username;
     document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
-    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,mark));
+    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,emnityAvatarUrl||mark));
     document.documentElement.dataset.account="connected";
   }catch(error){
     signedInUser=null;document.documentElement.dataset.account="disconnected";
@@ -106,9 +112,10 @@ async function loadProfile(){
   try{
     const response=await fetch("/api/account",{credentials:"same-origin",cache:"no-store"});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load your account.");
-    const user=data.user||{},mark=initials(user.displayName,user.username);
-    document.getElementById("accountPageAvatar").textContent=mark;
+    const user=data.user||{},mark=initials(user.displayName,user.username);pixoraAvatarUrl=user.avatarUrl||null;emnityAvatarUrl=user.emnityAvatarUrl||emnityAvatarUrl;
+    setAvatar("accountPageAvatar",user.avatarUrl||mark);
     document.getElementById("accountPageName").textContent=user.displayName||user.username||"Your account";
+    const avatarSourceLabel=document.getElementById("avatarSourceLabel");if(avatarSourceLabel)avatarSourceLabel.textContent=user.avatarSource==="custom"?"Using a custom Pixora picture":"Using your Emnity picture";
     document.getElementById("accountPageUsername").textContent="@"+(user.username||"");
     document.getElementById("accountFollowerCount").textContent=data.stats.followers;
     document.getElementById("accountFollowingCount").textContent=data.stats.following;
@@ -188,6 +195,25 @@ async function loadProfile(){
     };
   }catch(error){column.innerHTML='<div class="empty-feed"><h2>Could not load your account</h2><p>Refresh the page and try again.</p></div>';showToast(error.message);}
 }
+async function savePixoraAvatar(file){
+ if(!file)throw new Error("Choose an image first.");
+ const allowed=["image/jpeg","image/png","image/webp"];
+ if(!allowed.includes(file.type))throw new Error("Use a JPG, PNG, or WebP image.");
+ if(file.size>8*1024*1024)throw new Error("Profile pictures must be 8 MB or smaller.");
+ const signResponse=await fetch("/api/cloudinary/signature",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({resourceType:"image",purpose:"avatar"})});
+ const signed=await signResponse.json();if(!signResponse.ok)throw new Error(signed.error||"Could not prepare the upload.");
+ const form=new FormData();form.append("file",file);form.append("api_key",signed.apiKey);form.append("timestamp",String(signed.timestamp));form.append("upload_preset",signed.uploadPreset);form.append("folder",signed.folder);form.append("allowed_formats",signed.allowedFormats);form.append("signature",signed.signature);
+ const upload=await fetch("https://api.cloudinary.com/v1_1/"+encodeURIComponent(signed.cloudName)+"/image/upload",{method:"POST",body:form});
+ const asset=await upload.json();if(!upload.ok||!asset.public_id)throw new Error(asset.error?.message||"Image upload failed.");
+ const save=await fetch("/api/account/avatar",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({mode:"custom",publicId:asset.public_id})});
+ const result=await save.json();if(!save.ok)throw new Error(result.error||"Could not save your profile picture.");
+ pixoraAvatarUrl=result.avatarUrl;return result;
+}
+async function useEmnityAvatar(){
+ const response=await fetch("/api/account/avatar",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({mode:"emnity"})});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not sync your Emnity picture.");
+ pixoraAvatarUrl=null;return data;
+}
 function openSettings(tab="personal"){
   const backdrop=document.getElementById("settingsBackdrop");backdrop.classList.remove("hidden");backdrop.setAttribute("aria-hidden","false");
   document.querySelectorAll("[data-settings-tab]").forEach(button=>button.classList.toggle("active",button.dataset.settingsTab===tab));
@@ -195,6 +221,21 @@ function openSettings(tab="personal"){
 }
 function closeSettings(){const backdrop=document.getElementById("settingsBackdrop");backdrop.classList.add("hidden");backdrop.setAttribute("aria-hidden","true");}
 document.getElementById("settingsClose").addEventListener("click",closeSettings);
+document.getElementById("avatarFile").addEventListener("change",async event=>{
+ const file=event.target.files&&event.target.files[0];if(!file)return;
+ const button=document.getElementById("avatarUploadButton"),status=document.getElementById("avatarStatus");button.disabled=true;button.textContent="Uploading…";status.textContent="Uploading your Pixora profile picture…";
+ try{const data=await savePixoraAvatar(file);["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar","accountPageAvatar"].forEach(id=>setAvatar(id,data.avatarUrl));status.textContent="Your Pixora picture is saved and is separate from Emnity.";const label=document.getElementById("avatarSourceLabel");if(label)label.textContent="Using a custom Pixora picture";showToast("Pixora profile picture updated.");}
+ catch(error){status.textContent=error.message;showToast(error.message);}
+ finally{button.disabled=false;button.textContent="Upload picture";event.target.value="";}
+});
+document.getElementById("avatarUploadButton").addEventListener("click",()=>document.getElementById("avatarFile").click());
+document.getElementById("avatarSyncButton").addEventListener("click",async()=>{
+ const button=document.getElementById("avatarSyncButton"),status=document.getElementById("avatarStatus");button.disabled=true;status.textContent="Syncing your Emnity profile picture…";
+ try{const data=await useEmnityAvatar();const mark=initials(signedInUser?.displayName,signedInUser?.username);["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar","accountPageAvatar"].forEach(id=>setAvatar(id,data.avatarUrl||mark));status.textContent="Your Pixora picture now matches Emnity.";const label=document.getElementById("avatarSourceLabel");if(label)label.textContent="Using your Emnity picture";showToast("Synced your Emnity profile picture.");}
+ catch(error){status.textContent=error.message;showToast(error.message);}
+ finally{button.disabled=false;}
+});
+
 document.getElementById("settingsBackdrop").addEventListener("click",event=>{if(event.target.id==="settingsBackdrop")closeSettings();});
 document.querySelectorAll("[data-settings-tab]").forEach(button=>button.addEventListener("click",()=>openSettings(button.dataset.settingsTab)));
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeSettings();});
