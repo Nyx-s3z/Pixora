@@ -383,6 +383,11 @@ function createPostCard(post){
  if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=true;media.muted=true;media.loop=true;}else media.controls=true;}
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
+ if(spark&&post.resourceType==="video"){
+  const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";sound.textContent="Unmute";sound.setAttribute("aria-label","Turn video sound on");
+  sound.addEventListener("click",()=>{media.muted=!media.muted;sound.textContent=media.muted?"Unmute":"Mute";sound.setAttribute("aria-label",media.muted?"Turn video sound on":"Mute video");if(!media.muted)media.play().catch(()=>{});});
+  wrap.append(sound);
+ }
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
  const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
  if(post.isOwner){
@@ -438,8 +443,9 @@ async function loadHomeSparks(){
   if(!response.ok)throw new Error(data.error||(response.status===401?"Sign in to view Sparks.":"Sparks couldn't be loaded."));
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
   column.replaceChildren();
-  if(!Array.isArray(data.posts)||!data.posts.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
-  data.posts.forEach(post=>column.append(createPostCard(post)));
+  const videoSparks=Array.isArray(data.posts)?data.posts.filter(post=>post.resourceType==="video"):[];
+  if(!videoSparks.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
+  videoSparks.forEach(post=>column.append(createPostCard(post)));
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
  }catch(error){
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
@@ -499,14 +505,15 @@ async function loadPosts(type){
     const response=await fetch("/api/posts?type="+encodeURIComponent(type||"all"),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(response.status===401?"Sign in to view Pixora posts.":"Posts couldn't be loaded.");
     const data=await response.json();if(requestId!==feedRequestSequence||activeView!==requestedView)return;column.replaceChildren();
-    if(!data.posts||data.posts.length===0){
+    const visiblePosts=type==="spark"?(data.posts||[]).filter(post=>post.resourceType==="video"):(data.posts||[]);
+    if(visiblePosts.length===0){
       const empty=document.createElement("div");empty.className="empty-feed";
       const mark=document.createElement("span");mark.className="empty-feed-mark";mark.textContent="✦";
       const title=document.createElement("h2");title.textContent=type==="spark"?"No Sparks yet":type==="saved"?"Nothing saved yet":type==="following"?"Your Following feed is empty":"Your feed starts here";
       const copy=document.createElement("p");copy.textContent=type==="spark"?"Publish a video as a Spark and it will show up here.":type==="saved"?"Tap Save on a post or Spark to keep it here.":type==="following"?"Follow people from your profile to see their posts and Sparks here.":"Be the first to share a moment on Pixora.";
       empty.append(mark,title,copy);column.append(empty);return;
     }
-    data.posts.forEach(post=>column.append(createPostCard(post)));
+    visiblePosts.forEach(post=>column.append(createPostCard(post)));
     if(type==="spark"&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>.7)entry.target.play().catch(()=>{});else entry.target.pause();}),{threshold:[0,.7,1]});column.querySelectorAll(".spark-card video").forEach(video=>observer.observe(video));}
   }catch(error){
     if(requestId!==feedRequestSequence||activeView!==requestedView)return;
