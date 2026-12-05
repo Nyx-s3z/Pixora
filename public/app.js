@@ -201,7 +201,15 @@ const imagePreview=document.getElementById("studioImagePreview");
 const videoPreview=document.getElementById("studioVideoPreview");
 const contentType=document.getElementById("contentType");
 let selectedMedia=null,previewUrl=null;
-function closeStudio(){studioBackdrop.classList.add("hidden");studioBackdrop.setAttribute("aria-hidden","true");}
+function resetStudio(){
+ clearPreviewUrl();selectedMedia=null;mediaFile.value="";studioCaption.value="";studioOverlay.value="";contentType.value="post";
+ studioPreviewWrap.classList.add("hidden");imagePreview.classList.add("hidden");videoPreview.classList.add("hidden");
+ imagePreview.removeAttribute("src");videoPreview.pause();videoPreview.removeAttribute("src");videoPreview.load();
+ document.getElementById("studioOverlayPreview").textContent="";document.getElementById("studioOverlayPreview").classList.remove("visible");
+ studioUpload.disabled=true;studioUpload.textContent="Publish";studioStatus.textContent="Your media will be uploaded securely and saved to your Pixora feed when you publish.";
+ contentType.querySelector('option[value="spark"]').disabled=true;
+}
+function closeStudio(){studioBackdrop.classList.add("hidden");studioBackdrop.setAttribute("aria-hidden","true");resetStudio();}
 function openStudio(type="post"){
   if(!signedInUser){showToast("Your Emnity account is still loading. Refresh if this continues.");return;}
   contentType.value=type;
@@ -245,8 +253,8 @@ document.getElementById("studioOverlay").addEventListener("input",event=>{
 studioUpload.addEventListener("click",async()=>{
   if(!selectedMedia||!signedInUser)return;
   const selectedType=contentType.value;
-  if(selectedType==="spark"&&!selectedMedia.type.startsWith("video/")){
-    studioStatus.textContent="Sparks must be videos. Choose a video or publish this as a regular post.";return;
+  if(selectedType==="spark"&&(!selectedMedia.type.startsWith("video/")||!["video/mp4","video/quicktime","video/webm"].includes(selectedMedia.type))){
+    studioStatus.textContent="Sparks must be supported video files (MP4, MOV, or WEBM).";return;
   }
   studioUpload.disabled=true;studioUpload.textContent="Publishing…";studioStatus.textContent="Preparing a secure upload…";
   try{
@@ -274,9 +282,8 @@ studioUpload.addEventListener("click",async()=>{
     });
     const publishData=await publishResponse.json();
     if(!publishResponse.ok)throw new Error(publishData.error||"Your media uploaded, but Pixora couldn't publish it.");
-    studioStatus.textContent="Published! Your "+(selectedType==="spark"?"Spark":selectedType==="story"?"Story":"post")+" is now in Pixora.";
-    studioUpload.textContent="Published ✓";showToast(selectedType==="spark"?"Spark published!":selectedType==="story"?"Story published!":"Post published!");
-    if(selectedType==="story"){await loadStories();}else if(selectedType==="spark"){document.getElementById("studioBackdrop").classList.add("hidden");document.getElementById("studioBackdrop").setAttribute("aria-hidden","true");setView("sparks");await loadHomeSparks();}else{await loadPosts("all");}
+    const publishedType=selectedType;closeStudio();showToast(publishedType==="spark"?"Spark published!":publishedType==="story"?"Story published!":"Post published!");
+    if(publishedType==="story"){await loadStories();}else if(publishedType==="spark"){setView("sparks");await loadHomeSparks();}else{await loadPosts("all");}
   }catch(error){
     studioStatus.textContent=error.message||"Publishing failed. Please try again.";
     studioUpload.disabled=false;studioUpload.textContent="Try again";
@@ -332,7 +339,7 @@ function createPostCard(post){
  save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
  card.append(header,wrap);if(post.caption||spark)card.append(caption);
- if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);wrap.append(rail);}
+ if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);}
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
