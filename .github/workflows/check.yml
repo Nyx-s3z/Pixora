@@ -1,0 +1,31 @@
+name: Pixora checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check server.js
+      - run: node --check public/app.js
+      - run: npm install
+      - run: |
+          npm start > /tmp/pixora.log 2>&1 &
+          echo $! > /tmp/pixora.pid
+          for i in {1..20}; do
+            if curl --fail http://127.0.0.1:3000/api/health; then
+              kill $(cat /tmp/pixora.pid)
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/pixora.log
+          exit 1
