@@ -65,6 +65,7 @@ async function loadAccount(){
     if(!data.user||!data.user.username)throw new Error("No signed-in Emnity account was returned.");
     const user=data.user;signedInUser=user;
     const username=String(user.username),displayName=String(user.displayName||username),mark=initials(displayName,username);emnityAvatarUrl=user.avatarData||null;
+    try{const accountResponse=await fetch("/api/account",{credentials:"same-origin",cache:"no-store"});if(accountResponse.ok){const accountData=await accountResponse.json();pixoraAvatarUrl=accountData.user?.avatarSource==="custom"?accountData.user.avatarUrl:null;}}catch{} 
     document.getElementById("accountName").textContent=displayName;
     document.getElementById("accountUsername").textContent="@"+username;
     document.getElementById("accountDisplayName").textContent=displayName;
@@ -74,7 +75,7 @@ async function loadAccount(){
     document.getElementById("settingsDisplayName").textContent=displayName;
     document.getElementById("settingsUsername").textContent="@"+username;
     document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
-    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,emnityAvatarUrl||mark));
+    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,pixoraAvatarUrl||emnityAvatarUrl||mark));
     document.documentElement.dataset.account="connected";
   }catch(error){
     signedInUser=null;document.documentElement.dataset.account="disconnected";
@@ -114,6 +115,7 @@ async function loadProfile(){
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load your account.");
     const user=data.user||{},mark=initials(user.displayName,user.username);pixoraAvatarUrl=user.avatarUrl||null;emnityAvatarUrl=user.emnityAvatarUrl||emnityAvatarUrl;
     setAvatar("accountPageAvatar",user.avatarUrl||mark);
+    if(user.avatarUrl)["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,user.avatarUrl));
     document.getElementById("accountPageName").textContent=user.displayName||user.username||"Your account";
     const avatarSourceLabel=document.getElementById("avatarSourceLabel");if(avatarSourceLabel)avatarSourceLabel.textContent=user.avatarSource==="custom"?"Using a custom Pixora picture":"Using your Emnity picture";
     document.getElementById("accountPageUsername").textContent="@"+(user.username||"");
