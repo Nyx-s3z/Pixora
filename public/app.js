@@ -9,6 +9,7 @@ function showToast(message) {
 
 const viewCopy = {
   home:["Your feed","Your Emnity connections and Pixora moments, in one place."],
+  following:["Following","The latest posts and Sparks from people you follow."],
   explore:["Explore","Discover new Pixora moments."],
   sparks:["Sparks","Short videos, made to catch your attention."],
   messages:["Messages","Pixora conversations will be built separately from Emnity messages."],
@@ -306,8 +307,8 @@ function createPostCard(post){
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
- comment.addEventListener("click",()=>form.classList.toggle("hidden"));
- form.addEventListener("submit",async e=>{e.preventDefault();try{await postAction("/api/posts/"+post.id+"/comments",{body:input.value});input.value="";comments.dataset.loaded="";await showComments(post.id,comments);comments.dataset.loaded="1";showToast("Comment posted!");}catch(error){showToast(error.message);}});
+ 
+ form.addEventListener("submit",async e=>{e.preventDefault();try{await postAction("/api/posts/"+post.id+"/comments",{body:input.value});input.value="";post.commentCount=(post.commentCount||0)+1;comment.querySelector(".engagement-count").textContent=post.commentCount;comments.dataset.loaded="";await showComments(post.id,comments);comments.dataset.loaded="1";showToast("Comment posted!");}catch(error){showToast(error.message);}});
  card.append(comments,form);return card;
 }
 
