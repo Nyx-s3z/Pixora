@@ -26,7 +26,13 @@ app.use(session({
 app.use("/api",(_req,res,next)=>{res.set("Cache-Control","no-store");next();});
 
 function requireLogin(req,res,next){if(!req.session.user)return res.redirect(303,"/login");next();}
-function requireApiLogin(req,res,next){if(!req.session.user)return res.status(401).json({error:"Sign in to upload media."});next();}
+async function syncAccount(user){
+ await pool.query("INSERT INTO pixora.accounts(user_id,username,display_name,site_role) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,display_name=EXCLUDED.display_name,site_role=EXCLUDED.site_role,updated_at=NOW()",[String(user.id),String(user.username),String(user.displayName||user.username),String(user.siteRole||"")]);
+}
+function requireApiLogin(req,res,next){
+ if(!req.session.user)return res.status(401).json({error:"Sign in to use Pixora."});
+ syncAccount(req.session.user).then(()=>next()).catch(error=>{console.error("Pixora account sync failed:",error.message);res.status(500).json({error:"Could not load your Pixora account."});});
+}
 app.get("/login",(_req,res)=>res.sendFile(path.join(__dirname,"public","login.html")));
 app.get("/auth/start",(req,res)=>{
  const state=crypto.randomBytes(24).toString("hex");
@@ -71,6 +77,41 @@ app.post("/api/logout",(req,res)=>{
  });
 });
 app.get("/api/me",requireLogin,(req,res)=>res.json({user:req.session.user}));
+app.get("/api/account",requireApiLogin,async(req,res)=>{
+ const userId=String(req.session.user.id);
+ try{
+  const profile=await pool.query("SELECT user_id,username,display_name,site_role FROM pixora.accounts WHERE user_id=$1",[userId]);
+  const counts=await pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following,(SELECT COUNT(*)::int FROM pixora.posts WHERE author_id=$1) AS posts",[userId]);
+  const followers=await pool.query("SELECT a.user_id,a.username,a.display_name,EXISTS(SELECT 1 FROM pixora.follows f2 WHERE f2.follower_id=$1 AND f2.following_id=a.user_id) AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.follower_id WHERE f.following_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
+  const following=await pool.query("SELECT a.user_id,a.username,a.display_name,TRUE AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.following_id WHERE f.follower_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
+  const clean=rows=>rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}));
+  res.json({user:{username:profile.rows[0].username,displayName:profile.rows[0].display_name,siteRole:profile.rows[0].site_role},stats:counts.rows[0],followers:clean(followers.rows),following:clean(following.rows)});
+ }catch(error){console.error("Pixora account profile failed:",error.message);res.status(500).json({error:"Could not load your account."});}
+});
+app.get("/api/users",requireApiLogin,async(req,res)=>{
+ const search=String(req.query.search||"").trim().slice(0,40);
+ if(search.length<1)return res.json({users:[]});
+ try{
+  const result=await pool.query("SELECT a.username,a.display_name,EXISTS(SELECT 1 FROM pixora.follows f WHERE f.follower_id=$1 AND f.following_id=a.user_id) AS following FROM pixora.accounts a WHERE a.user_id<>$1 AND (a.username ILIKE $2 OR a.display_name ILIKE $2) ORDER BY a.username LIMIT 20",[String(req.session.user.id),"%"+search+"%"]);
+  res.json({users:result.rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}))});
+ }catch(error){console.error("Pixora account search failed:",error.message);res.status(500).json({error:"Could not search Pixora accounts."});}
+});
+app.post("/api/users/:username/follow",requireApiLogin,async(req,res)=>{
+ const username=String(req.params.username||"").trim().slice(0,20),userId=String(req.session.user.id);
+ if(!/^[A-Za-z0-9_-]{3,20}$/.test(username))return res.status(400).json({error:"Invalid username."});
+ try{
+  const target=await pool.query("SELECT user_id FROM pixora.accounts WHERE LOWER(username)=LOWER($1)",[username]);
+  if(!target.rowCount)return res.status(404).json({error:"That account hasn't joined Pixora yet."});
+  const targetId=String(target.rows[0].user_id);
+  if(targetId===userId)return res.status(400).json({error:"You can't follow your own account."});
+  const removed=await pool.query("DELETE FROM pixora.follows WHERE follower_id=$1 AND following_id=$2",[userId,targetId]);
+  let following=false;
+  if(!removed.rowCount){await pool.query("INSERT INTO pixora.follows(follower_id,following_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[userId,targetId]);following=true;}
+  const counts=await pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following",[targetId]);
+  res.json({following,counts:counts.rows[0]});
+ }catch(error){console.error("Pixora follow update failed:",error.message);res.status(500).json({error:"Could not update that follow."});}
+});
+
 
 // Returns a short-lived Cloudinary signature. The API secret never leaves this server.
 app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
@@ -219,6 +260,10 @@ let server;
 async function start(){
  try{
   await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.accounts(user_id TEXT PRIMARY KEY,username VARCHAR(20) NOT NULL UNIQUE,display_name VARCHAR(32) NOT NULL,site_role VARCHAR(64) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS pixora_accounts_username_lower_idx ON pixora.accounts(LOWER(username))");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.follows(id BIGSERIAL PRIMARY KEY,follower_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,following_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(follower_id,following_id),CHECK(follower_id<>following_id))");
+  await pool.query("CREATE INDEX IF NOT EXISTS pixora_follows_following_idx ON pixora.follows(following_id,created_at DESC)");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.posts(id BIGSERIAL PRIMARY KEY,author_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,display_name VARCHAR(32) NOT NULL,content_type VARCHAR(12) NOT NULL CHECK(content_type IN ('post','spark')),resource_type VARCHAR(8) NOT NULL CHECK(resource_type IN ('image','video')),public_id TEXT NOT NULL UNIQUE,secure_url TEXT NOT NULL,format VARCHAR(12) NOT NULL,bytes BIGINT NOT NULL,duration NUMERIC(12,3),caption VARCHAR(2200) NOT NULL DEFAULT '',overlay_text VARCHAR(100) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),CHECK(content_type <> 'spark' OR resource_type='video'))");
   await pool.query('CREATE INDEX IF NOT EXISTS pixora_posts_feed_idx ON pixora.posts(content_type,id DESC)');
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_likes(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,username VARCHAR(20) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(post_id,user_id))");

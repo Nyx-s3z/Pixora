@@ -21,13 +21,20 @@ function setView(view) {
   document.getElementById("pageTitle").textContent=copy[0]+".";
   document.getElementById("pageSubtitle").textContent=copy[1];
   document.querySelectorAll("[data-view]").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
-  document.getElementById("storiesSection").classList.toggle("hidden",view==="sparks");
+  document.getElementById("storiesSection").classList.toggle("hidden",view==="sparks"||view==="profile");
+  document.getElementById("accountMenu").classList.add("hidden");
+  document.getElementById("accountMenuToggle").setAttribute("aria-expanded","false");
   if(view==="home"||view==="sparks"||view==="saved") loadPosts(view==="sparks"?"spark":view==="saved"?"saved":"all");
+  else if(view==="profile") loadProfile();
   else showToast(copy[0]+" is queued for its feature stage.");
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
-document.getElementById("accountSwitcher").addEventListener("click",()=>document.getElementById("accountMenu").classList.toggle("hidden"));
-document.addEventListener("click",event=>{if(!event.target.closest(".sidebar-bottom"))document.getElementById("accountMenu").classList.add("hidden");});
+document.getElementById("accountSwitcher").addEventListener("click",()=>setView("profile"));
+const accountMenu=document.getElementById("accountMenu"),accountMenuToggle=document.getElementById("accountMenuToggle");
+accountMenuToggle.addEventListener("click",event=>{event.stopPropagation();accountMenu.classList.toggle("hidden");accountMenuToggle.setAttribute("aria-expanded",String(!accountMenu.classList.contains("hidden")));});
+document.getElementById("accountMenuProfile").addEventListener("click",()=>setView("profile"));
+document.getElementById("accountMenuSettings").addEventListener("click",()=>{accountMenu.classList.add("hidden");openSettings();});
+document.addEventListener("click",event=>{if(!event.target.closest(".sidebar-bottom")){accountMenu.classList.add("hidden");accountMenuToggle.setAttribute("aria-expanded","false");}});
 
 function initials(name,username) {
   const source=String(name||username||"?").trim(),words=source.split(/\s+/).filter(Boolean);
@@ -49,7 +56,10 @@ async function loadAccount(){
     document.getElementById("profileDisplayName").textContent=displayName;
     document.getElementById("profileUsername").textContent="@"+username;
     document.getElementById("accountStatus").textContent="Emnity account"+(user.siteRole?" · "+String(user.siteRole):"");
-    ["accountAvatar","accountOptionAvatar","profileAvatar"].forEach(id=>setAvatar(id,mark));
+    document.getElementById("settingsDisplayName").textContent=displayName;
+    document.getElementById("settingsUsername").textContent="@"+username;
+    document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
+    ["accountAvatar","accountOptionAvatar","profileAvatar","settingsAvatar"].forEach(id=>setAvatar(id,mark));
     document.documentElement.dataset.account="connected";
   }catch(error){
     signedInUser=null;document.documentElement.dataset.account="disconnected";
@@ -63,6 +73,83 @@ async function loadAccount(){
     console.error("Pixora account loading failed:",error);showToast("Couldn't load your Emnity account. Try refreshing.");
   }
 }
+async function loadProfile(){
+  const column=document.getElementById("feedColumn");
+  column.innerHTML=`<section class="account-page">
+    <div class="account-profile-card"><div class="account-profile-top"><span class="avatar account-profile-avatar" id="accountPageAvatar">?</span><div class="account-profile-identity"><h2 id="accountPageName">Loading account…</h2><p id="accountPageUsername">@loading</p></div><button class="profile-settings-button" id="profileSettingsButton">⚙ Settings</button></div>
+    <div class="account-stats"><button class="account-stat" data-account-list="followers"><strong id="accountFollowerCount">—</strong><span>Followers</span></button><button class="account-stat" data-account-list="following"><strong id="accountFollowingCount">—</strong><span>Following</span></button><div class="account-stat"><strong id="accountPostCount">—</strong><span>Posts &amp; Sparks</span></div></div></div>
+    <div class="account-discover-card"><h3>Find people</h3><form class="account-search-row" id="accountSearchForm"><input id="accountSearchInput" type="search" maxlength="40" placeholder="Search Pixora usernames or names"><button class="profile-settings-button" type="submit">Search</button></form><div id="accountSearchResults"></div></div>
+    <div class="account-list-card"><div class="account-list-tabs"><button class="active" data-account-list="followers">Followers</button><button data-account-list="following">Following</button></div><div class="account-user-list" id="accountUserList"><div class="account-empty">Loading your connections…</div></div></div>
+  </section>`;
+  document.getElementById("profileSettingsButton").addEventListener("click",()=>openSettings());
+  try{
+    const response=await fetch("/api/account",{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load your account.");
+    const user=data.user||{},mark=initials(user.displayName,user.username);
+    document.getElementById("accountPageAvatar").textContent=mark;
+    document.getElementById("accountPageName").textContent=user.displayName||user.username||"Your account";
+    document.getElementById("accountPageUsername").textContent="@"+(user.username||"");
+    document.getElementById("accountFollowerCount").textContent=data.stats.followers;
+    document.getElementById("accountFollowingCount").textContent=data.stats.following;
+    document.getElementById("accountPostCount").textContent=data.stats.posts;
+    document.getElementById("settingsAvatar").textContent=mark;
+    document.getElementById("settingsDisplayName").textContent=user.displayName||user.username;
+    document.getElementById("settingsUsername").textContent="@"+user.username;
+    document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
+    let activeList="followers";
+    const renderList=(kind,items)=>{
+      activeList=kind;
+      document.querySelectorAll("[data-account-list]").forEach(button=>button.classList.toggle("active",button.dataset.accountList===kind));
+      const list=document.getElementById("accountUserList");list.replaceChildren();
+      if(!items.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent=kind==="followers"?"No followers yet.":"You're not following anyone yet.";list.append(empty);return;}
+      for(const person of items){
+        const row=document.createElement("div");row.className="account-user-row";
+        const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(person.displayName,person.username);
+        const copy=document.createElement("div");copy.className="account-user-copy";
+        const name=document.createElement("strong");name.textContent=person.displayName||person.username;
+        const handle=document.createElement("small");handle.textContent="@"+person.username;copy.append(name,handle);
+        const follow=document.createElement("button");follow.className="account-follow-button"+(person.following?" following":"");follow.textContent=person.following?"Following":"Follow";follow.dataset.followUsername=person.username;
+        row.append(avatar,copy,follow);list.append(row);
+      }
+    };
+    const followers=data.followers||[],following=data.following||[];
+    renderList(activeList,followers);
+    document.querySelectorAll("[data-account-list]").forEach(button=>button.addEventListener("click",()=>renderList(button.dataset.accountList,button.dataset.accountList==="followers"?followers:following)));
+    document.getElementById("accountSearchForm").addEventListener("submit",async event=>{
+      event.preventDefault();const query=document.getElementById("accountSearchInput").value.trim(),results=document.getElementById("accountSearchResults");
+      if(!query){results.replaceChildren();return;}
+      results.textContent="Searching…";
+      try{
+        const found=await fetch("/api/users?search="+encodeURIComponent(query),{credentials:"same-origin",cache:"no-store"}),payload=await found.json();if(!found.ok)throw new Error(payload.error||"Search failed.");
+        results.replaceChildren();if(!payload.users.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent="No Pixora accounts found.";results.append(empty);return;}
+        payload.users.forEach(person=>{
+          const row=document.createElement("div");row.className="account-user-row";
+          const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(person.displayName,person.username);
+          const copy=document.createElement("div");copy.className="account-user-copy";const name=document.createElement("strong");name.textContent=person.displayName;const handle=document.createElement("small");handle.textContent="@"+person.username;copy.append(name,handle);
+          const follow=document.createElement("button");follow.className="account-follow-button"+(person.following?" following":"");follow.textContent=person.following?"Following":"Follow";follow.dataset.followUsername=person.username;
+          row.append(avatar,copy,follow);results.append(row);
+        });
+      }catch(error){results.textContent=error.message;}
+    });
+    column.onclick=async event=>{
+      const button=event.target.closest("[data-follow-username]");if(!button)return;
+      button.disabled=true;
+      try{const result=await fetch("/api/users/"+encodeURIComponent(button.dataset.followUsername)+"/follow",{method:"POST",credentials:"same-origin",headers:{Accept:"application/json"}}),payload=await result.json();if(!result.ok)throw new Error(payload.error||"Could not update follow.");showToast(payload.following?"Following @"+button.dataset.followUsername:"Unfollowed @"+button.dataset.followUsername);await loadProfile();}
+      catch(error){button.disabled=false;showToast(error.message);}
+    };
+  }catch(error){column.innerHTML='<div class="empty-feed"><h2>Could not load your account</h2><p>Refresh the page and try again.</p></div>';showToast(error.message);}
+}
+function openSettings(tab="personal"){
+  const backdrop=document.getElementById("settingsBackdrop");backdrop.classList.remove("hidden");backdrop.setAttribute("aria-hidden","false");
+  document.querySelectorAll("[data-settings-tab]").forEach(button=>button.classList.toggle("active",button.dataset.settingsTab===tab));
+  document.querySelectorAll("[data-settings-panel]").forEach(panel=>panel.classList.toggle("hidden",panel.dataset.settingsPanel!==tab));
+}
+function closeSettings(){const backdrop=document.getElementById("settingsBackdrop");backdrop.classList.add("hidden");backdrop.setAttribute("aria-hidden","true");}
+document.getElementById("settingsClose").addEventListener("click",closeSettings);
+document.getElementById("settingsBackdrop").addEventListener("click",event=>{if(event.target.id==="settingsBackdrop")closeSettings();});
+document.querySelectorAll("[data-settings-tab]").forEach(button=>button.addEventListener("click",()=>openSettings(button.dataset.settingsTab)));
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeSettings();});
+
 document.getElementById("signOutButton").addEventListener("click",async()=>{
   const button=document.getElementById("signOutButton");button.disabled=true;button.textContent="Signing out…";
   try{
