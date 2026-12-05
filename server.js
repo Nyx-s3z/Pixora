@@ -110,6 +110,40 @@ app.get("/api/account",requireApiLogin,async(req,res)=>{
   res.json({user:{username:profile.rows[0].username,displayName:profile.rows[0].display_name,siteRole:profile.rows[0].site_role,avatarUrl:profile.rows[0].avatar_url||req.session.user.avatarData||null,avatarSource:profile.rows[0].avatar_source||"emnity",emnityAvatarUrl:req.session.user.avatarData||null},stats:counts.rows[0],followers:clean(followers.rows),following:clean(following.rows)});
  }catch(error){console.error("Pixora account profile failed:",error.message);res.status(500).json({error:"Could not load your account."});}
 });
+
+app.get("/api/conversations",requireApiLogin,async(req,res)=>{
+ const uid=String(req.session.user.id);
+ try{const q=await pool.query("SELECT c.id,other.username,other.display_name,m.body AS last_message,m.created_at AS last_at,(SELECT COUNT(*)::int FROM pixora.messages unread WHERE unread.conversation_id=c.id AND unread.sender_id<>$1 AND unread.read_at IS NULL) AS unread_count FROM pixora.conversations c JOIN pixora.accounts other ON other.user_id=CASE WHEN c.member_one=$1 THEN c.member_two ELSE c.member_one END LEFT JOIN LATERAL(SELECT body,created_at FROM pixora.messages WHERE conversation_id=c.id ORDER BY id DESC LIMIT 1)m ON TRUE WHERE c.member_one=$1 OR c.member_two=$1 ORDER BY COALESCE(m.created_at,c.created_at) DESC",[uid]);res.json({conversations:q.rows.map(x=>({id:String(x.id),username:x.username,displayName:x.display_name,lastMessage:x.last_message||"",lastAt:x.last_at,unreadCount:x.unread_count}))});}
+ catch(e){console.error("Pixora conversations failed:",e.message);res.status(500).json({error:"Could not load messages."});}
+});
+app.post("/api/conversations",requireApiLogin,async(req,res)=>{
+ const uid=String(req.session.user.id),username=String(req.body.username||"").trim().replace(/^@/,"").slice(0,20);
+ if(!/^[A-Za-z0-9_-]{3,20}$/.test(username))return res.status(400).json({error:"Enter a valid Pixora username."});
+ try{const target=await pool.query("SELECT user_id FROM pixora.accounts WHERE LOWER(username)=LOWER($1)",[username]);if(!target.rowCount)return res.status(404).json({error:"That person hasn't joined Pixora yet."});const other=String(target.rows[0].user_id);if(other===uid)return res.status(400).json({error:"You can't message yourself."});const [a,b]=[uid,other].sort();const q=await pool.query("INSERT INTO pixora.conversations(member_one,member_two) VALUES($1,$2) ON CONFLICT(member_one,member_two) DO UPDATE SET member_one=EXCLUDED.member_one RETURNING id",[a,b]);res.json({conversationId:String(q.rows[0].id)});}
+ catch(e){console.error("Pixora conversation create failed:",e.message);res.status(500).json({error:"Could not start this conversation."});}
+});
+app.get("/api/conversations/:id/messages",requireApiLogin,async(req,res)=>{
+ const uid=String(req.session.user.id),id=String(req.params.id);if(!/^\d+$/.test(id))return res.status(400).json({error:"Invalid conversation."});
+ try{const access=await pool.query("SELECT 1 FROM pixora.conversations WHERE id=$1 AND (member_one=$2 OR member_two=$2)",[id,uid]);if(!access.rowCount)return res.status(404).json({error:"Conversation not found."});await pool.query("UPDATE pixora.messages SET read_at=NOW() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL",[id,uid]);const q=await pool.query("SELECT m.id,m.sender_id,m.body,m.created_at,a.username FROM pixora.messages m JOIN pixora.accounts a ON a.user_id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id ASC LIMIT 200",[id]);res.json({messages:q.rows.map(m=>({id:String(m.id),senderId:m.sender_id,username:m.username,body:m.body,createdAt:m.created_at}))});}
+ catch(e){console.error("Pixora messages load failed:",e.message);res.status(500).json({error:"Could not load this conversation."});}
+});
+app.post("/api/conversations/:id/messages",requireApiLogin,async(req,res)=>{
+ const uid=String(req.session.user.id),id=String(req.params.id),body=String(req.body.body||"").trim().slice(0,2000);if(!/^\d+$/.test(id)||!body)return res.status(400).json({error:"Write a message first."});
+ try{const access=await pool.query("SELECT CASE WHEN member_one=$2 THEN member_two ELSE member_one END AS recipient FROM pixora.conversations WHERE id=$1 AND (member_one=$2 OR member_two=$2)",[id,uid]);if(!access.rowCount)return res.status(404).json({error:"Conversation not found."});const recipient=String(access.rows[0].recipient);const q=await pool.query("INSERT INTO pixora.messages(conversation_id,sender_id,body) VALUES($1,$2,$3) RETURNING id,created_at",[id,uid,body]);await pool.query("INSERT INTO pixora.notifications(recipient_id,actor_id,kind,entity_id,body) VALUES($1,$2,'message',$3,$4)",[recipient,uid,id,body.slice(0,180)]);res.json({message:{id:String(q.rows[0].id),senderId:uid,body,createdAt:q.rows[0].created_at}});}
+ catch(e){console.error("Pixora message send failed:",e.message);res.status(500).json({error:"Could not send this message."});}
+});
+app.get("/api/notifications",requireApiLogin,async(req,res)=>{
+ try{const q=await pool.query("SELECT n.id,n.kind,n.entity_id,n.body,n.created_at,n.read_at,a.username,a.display_name FROM pixora.notifications n LEFT JOIN pixora.accounts a ON a.user_id=n.actor_id WHERE n.recipient_id=$1 ORDER BY n.id DESC LIMIT 100",[String(req.session.user.id)]);res.json({notifications:q.rows.map(n=>({id:String(n.id),kind:n.kind,entityId:n.entity_id,body:n.body,createdAt:n.created_at,read:!!n.read_at,username:n.username,displayName:n.display_name}))});}
+ catch(e){console.error("Pixora notifications failed:",e.message);res.status(500).json({error:"Could not load notifications."});}
+});
+app.post("/api/notifications/read",requireApiLogin,async(req,res)=>{
+ try{await pool.query("UPDATE pixora.notifications SET read_at=NOW() WHERE recipient_id=$1 AND read_at IS NULL",[String(req.session.user.id)]);res.json({ok:true});}catch(e){res.status(500).json({error:"Could not mark notifications as read."});}
+});
+app.get("/api/explore",requireApiLogin,async(req,res)=>{
+ try{const q=await pool.query("SELECT p.id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.created_at FROM pixora.posts p WHERE p.content_type IN ('post','spark') ORDER BY p.id DESC LIMIT 60");res.json({posts:q.rows.map(p=>({id:String(p.id),username:p.username,displayName:p.display_name,contentType:p.content_type,resourceType:p.resource_type,secureUrl:p.secure_url,caption:p.caption,createdAt:p.created_at}))});}
+ catch(e){console.error("Pixora Explore failed:",e.message);res.status(500).json({error:"Could not load Explore."});}
+});
+
 app.get("/api/users",requireApiLogin,async(req,res)=>{
  const search=String(req.query.search||"").trim().slice(0,40);
  if(search.length<1)return res.json({users:[]});
@@ -369,6 +403,12 @@ async function start(){
   await pool.query("CREATE INDEX IF NOT EXISTS pixora_comments_post_idx ON pixora.post_comments(post_id,id)");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_saves(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(post_id,user_id))");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.post_shares(id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES pixora.posts(id) ON DELETE CASCADE,user_id TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.conversations(id BIGSERIAL PRIMARY KEY,member_one TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,member_two TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(member_one,member_two),CHECK(member_one<>member_two))");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.messages(id BIGSERIAL PRIMARY KEY,conversation_id BIGINT NOT NULL REFERENCES pixora.conversations(id) ON DELETE CASCADE,sender_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,body VARCHAR(2000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),read_at TIMESTAMPTZ)");
+  await pool.query("CREATE INDEX IF NOT EXISTS pixora_messages_conversation_idx ON pixora.messages(conversation_id,id DESC)");
+  await pool.query("CREATE TABLE IF NOT EXISTS pixora.notifications(id BIGSERIAL PRIMARY KEY,recipient_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,actor_id TEXT REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,kind VARCHAR(20) NOT NULL,entity_id TEXT,body VARCHAR(240) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),read_at TIMESTAMPTZ)");
+  await pool.query("CREATE INDEX IF NOT EXISTS pixora_notifications_user_idx ON pixora.notifications(recipient_id,id DESC)");
+
   server=app.listen(PORT,"0.0.0.0",()=>console.log("Pixora is running on port "+PORT));
  }catch(error){
   console.error("Pixora database initialization failed:",error.message);
