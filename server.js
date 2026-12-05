@@ -26,6 +26,7 @@ app.use(session({
 app.use("/api",(_req,res,next)=>{res.set("Cache-Control","no-store");next();});
 
 function requireLogin(req,res,next){if(!req.session.user)return res.redirect(303,"/login");next();}
+function requireApiLogin(req,res,next){if(!req.session.user)return res.status(401).json({error:"Sign in to upload media."});next();}
 app.get("/login",(_req,res)=>res.sendFile(path.join(__dirname,"public","login.html")));
 app.get("/auth/start",(req,res)=>{
  const state=crypto.randomBytes(24).toString("hex");
@@ -70,6 +71,32 @@ app.post("/api/logout",(req,res)=>{
  });
 });
 app.get("/api/me",requireLogin,(req,res)=>res.json({user:req.session.user}));
+
+// Returns a short-lived Cloudinary signature. The API secret never leaves this server.
+app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
+ const cloudName=process.env.CLOUDINARY_CLOUD_NAME;
+ const apiKey=process.env.CLOUDINARY_API_KEY;
+ const apiSecret=process.env.CLOUDINARY_API_SECRET;
+ const uploadPreset="Pixora_media";
+ if(!cloudName||!apiKey||!apiSecret){
+  return res.status(503).json({error:"Cloudinary is not fully configured on the server yet."});
+ }
+ const resourceType=req.body&&req.body.resourceType;
+ if(resourceType!=="image"&&resourceType!=="video"){
+  return res.status(400).json({error:"Choose an image or video upload."});
+ }
+ const timestamp=Math.floor(Date.now()/1000);
+ const params={
+  allowed_formats:"gif,jpg,jpeg,mov,mp4,png,webm,webp",
+  folder:"pixora",
+  timestamp,
+  upload_preset:uploadPreset
+ };
+ const toSign=Object.keys(params).sort().map(key=>key+"="+params[key]).join("&");
+ const signature=crypto.createHash("sha1").update(toSign+apiSecret).digest("hex");
+ res.json({cloudName,apiKey,uploadPreset,resourceType,timestamp,folder:params.folder,allowedFormats:params.allowed_formats,signature});
+});
+
 app.get("/api/health",async(_req,res)=>{
  let database="unavailable";
  try{await pool.query("SELECT 1");database="connected";}catch(error){console.error("Pixora database health check failed:",error.message);}
