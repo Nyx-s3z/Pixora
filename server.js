@@ -102,12 +102,12 @@ app.get("/api/me",requireLogin,(req,res)=>res.json({user:req.session.user}));
 app.get("/api/account",requireApiLogin,async(req,res)=>{
  const userId=String(req.session.user.id);
  try{
-  const profile=await pool.query("SELECT user_id,username,display_name,site_role FROM pixora.accounts WHERE user_id=$1",[userId]);
+  const profile=await pool.query("SELECT user_id,username,display_name,site_role,avatar_url,avatar_source FROM pixora.accounts WHERE user_id=$1",[userId]);
   const counts=await pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following,(SELECT COUNT(*)::int FROM pixora.posts WHERE author_id=$1) AS posts",[userId]);
   const followers=await pool.query("SELECT a.user_id,a.username,a.display_name,EXISTS(SELECT 1 FROM pixora.follows f2 WHERE f2.follower_id=$1 AND f2.following_id=a.user_id) AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.follower_id WHERE f.following_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
   const following=await pool.query("SELECT a.user_id,a.username,a.display_name,TRUE AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.following_id WHERE f.follower_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
   const clean=rows=>rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}));
-  res.json({user:{username:profile.rows[0].username,displayName:profile.rows[0].display_name,siteRole:profile.rows[0].site_role},stats:counts.rows[0],followers:clean(followers.rows),following:clean(following.rows)});
+  res.json({user:{username:profile.rows[0].username,displayName:profile.rows[0].display_name,siteRole:profile.rows[0].site_role,avatarUrl:profile.rows[0].avatar_url||req.session.user.avatarData||null,avatarSource:profile.rows[0].avatar_source||"emnity",emnityAvatarUrl:req.session.user.avatarData||null},stats:counts.rows[0],followers:clean(followers.rows),following:clean(following.rows)});
  }catch(error){console.error("Pixora account profile failed:",error.message);res.status(500).json({error:"Could not load your account."});}
 });
 app.get("/api/users",requireApiLogin,async(req,res)=>{
@@ -155,19 +155,42 @@ app.post("/api/cloudinary/signature",requireApiLogin,(req,res)=>{
  if(resourceType!=="image"&&resourceType!=="video"){
   return res.status(400).json({error:"Choose an image or video upload."});
  }
+ const purpose=req.body&&req.body.purpose==="avatar"?"avatar":"media";
  const timestamp=Math.floor(Date.now()/1000);
+ const folder=purpose==="avatar"?"pixora/avatars":"pixora";
  const params={
-  allowed_formats:"gif,jpg,jpeg,mov,mp4,png,webm,webp",
-  folder:"pixora",
+  allowed_formats:purpose==="avatar"?"jpg,jpeg,png,webp":"gif,jpg,jpeg,mov,mp4,png,webm,webp",
+  folder,
   timestamp,
   upload_preset:uploadPreset
  };
  const toSign=Object.keys(params).sort().map(key=>key+"="+params[key]).join("&");
  const signature=crypto.createHash("sha1").update(toSign+apiSecret).digest("hex");
- res.json({cloudName,apiKey,uploadPreset,resourceType,timestamp,folder:params.folder,allowedFormats:params.allowed_formats,signature});
+ res.json({cloudName,apiKey,uploadPreset,resourceType,timestamp,folder:params.folder,allowedFormats:params.allowed_formats,signature,purpose});
 });
 
 
+
+app.post("/api/account/avatar",requireApiLogin,async(req,res)=>{
+ const userId=String(req.session.user.id),mode=req.body&&req.body.mode;
+ try{
+  if(mode==="emnity"){
+   await pool.query("UPDATE pixora.accounts SET avatar_url=NULL,avatar_source='emnity',updated_at=NOW() WHERE user_id=$1",[userId]);
+   return res.json({ok:true,avatarUrl:req.session.user.avatarData||null,avatarSource:"emnity"});
+  }
+  const publicId=String(req.body&&req.body.publicId||"");
+  if(!/^[A-Za-z0-9_./-]{1,240}$/.test(publicId)||publicId.includes("..")||!publicId.startsWith("pixora/avatars/"))return res.status(400).json({error:"That profile picture upload could not be verified."});
+  const cloudName=process.env.CLOUDINARY_CLOUD_NAME,apiKey=process.env.CLOUDINARY_API_KEY,apiSecret=process.env.CLOUDINARY_API_SECRET;
+  if(!cloudName||!apiKey||!apiSecret)return res.status(503).json({error:"Cloudinary is not fully configured."});
+  const encodedId=publicId.split("/").map(encodeURIComponent).join("/");
+  const assetResponse=await fetch("https://api.cloudinary.com/v1_1/"+encodeURIComponent(cloudName)+"/resources/image/upload/"+encodedId,{headers:{Authorization:"Basic "+Buffer.from(apiKey+":"+apiSecret).toString("base64")}});
+  if(!assetResponse.ok)return res.status(400).json({error:"Pixora couldn't verify that image. Please upload it again."});
+  const asset=await assetResponse.json(),format=String(asset.format||"").toLowerCase();
+  if(asset.public_id!==publicId||asset.resource_type!=="image"||!["jpg","jpeg","png","webp"].includes(format)||Number(asset.bytes)>8*1024*1024||!String(asset.secure_url||"").startsWith("https://"))return res.status(400).json({error:"Use a JPG, PNG, or WebP image up to 8 MB."});
+  await pool.query("UPDATE pixora.accounts SET avatar_url=$1,avatar_source='custom',updated_at=NOW() WHERE user_id=$2",[asset.secure_url,userId]);
+  res.json({ok:true,avatarUrl:asset.secure_url,avatarSource:"custom"});
+ }catch(error){console.error("Pixora avatar update failed:",error.message);res.status(500).json({error:"Could not update your Pixora profile picture."});}
+});
 
 function validPostId(value){return /^\d{1,18}$/.test(String(value||""));}
 
@@ -328,6 +351,8 @@ async function start(){
   }
   await pool.query('CREATE SCHEMA IF NOT EXISTS "pixora"');
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.accounts(user_id TEXT PRIMARY KEY,username VARCHAR(20) NOT NULL UNIQUE,display_name VARCHAR(32) NOT NULL,site_role VARCHAR(64) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("ALTER TABLE pixora.accounts ADD COLUMN IF NOT EXISTS avatar_url TEXT");
+  await pool.query("ALTER TABLE pixora.accounts ADD COLUMN IF NOT EXISTS avatar_source VARCHAR(12) NOT NULL DEFAULT 'emnity'");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS pixora_accounts_username_lower_idx ON pixora.accounts(LOWER(username))");
   await pool.query("CREATE TABLE IF NOT EXISTS pixora.follows(id BIGSERIAL PRIMARY KEY,follower_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,following_id TEXT NOT NULL REFERENCES pixora.accounts(user_id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(follower_id,following_id),CHECK(follower_id<>following_id))");
   await pool.query("ALTER TABLE pixora.follows ADD COLUMN IF NOT EXISTS emnity_synced BOOLEAN NOT NULL DEFAULT FALSE");
