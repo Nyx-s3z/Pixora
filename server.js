@@ -19,7 +19,7 @@ app.set("trust proxy",1);
 app.disable("x-powered-by");
 app.use(express.json({limit:"1mb"}));
 app.use(session({
- store:new PgSession({pool,tableName:"pixora_sessions",createTableIfMissing:true}),
+ store:new PgSession({pool,tableName:"pixora_sessions_temp",createTableIfMissing:true}),
  name:"pixora.sid",secret:process.env.SESSION_SECRET,resave:false,saveUninitialized:false,rolling:true,
  cookie:{httpOnly:true,secure:true,sameSite:"lax",maxAge:7*24*60*60*1000,path:"/"}
 }));
