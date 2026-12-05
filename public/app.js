@@ -9,6 +9,7 @@ function showToast(message) {
 
 const viewCopy = {
   home:["Your feed","Your Emnity connections and Pixora moments, in one place."],
+  following:["Following","The latest posts and Sparks from people you follow."],
   explore:["Explore","Discover new Pixora moments."],
   sparks:["Sparks","Short videos, made to catch your attention."],
   messages:["Messages","Pixora conversations will be built separately from Emnity messages."],
@@ -17,6 +18,7 @@ const viewCopy = {
   saved:["Saved","Your bookmarked Pixora moments."]
 };
 function setView(view) {
+  document.body.classList.toggle("sparks-view",view==="sparks");
   const copy=viewCopy[view]||viewCopy.home;
   document.getElementById("pageTitle").textContent=copy[0]+".";
   document.getElementById("pageSubtitle").textContent=copy[1];
@@ -26,11 +28,12 @@ function setView(view) {
   document.getElementById("accountMenu").classList.add("hidden");
   document.getElementById("accountMenuToggle").setAttribute("aria-expanded","false");
   if(view==="home"){loadPosts("all");loadStories();loadHomeSparks();}
-  else if(view==="sparks"||view==="saved") loadPosts(view==="sparks"?"spark":"saved");
+  else if(view==="sparks"||view==="saved"||view==="following") loadPosts(view==="sparks"?"spark":view==="saved"?"saved":"following");
   else if(view==="profile") loadProfile();
   else showToast(copy[0]+" is queued for its feature stage.");
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
+document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener("click",()=>{const mode=button.dataset.feed;document.querySelectorAll("[data-feed]").forEach(item=>item.classList.toggle("selected",item===button));setView(mode==="following"?"following":"home");}));
 document.getElementById("accountSwitcher").addEventListener("click",()=>setView("profile"));
 const accountMenu=document.getElementById("accountMenu"),accountMenuToggle=document.getElementById("accountMenuToggle");
 accountMenuToggle.addEventListener("click",event=>{event.stopPropagation();accountMenu.classList.toggle("hidden");accountMenuToggle.setAttribute("aria-expanded",String(!accountMenu.classList.contains("hidden")));});
@@ -244,7 +247,7 @@ studioUpload.addEventListener("click",async()=>{
     if(!publishResponse.ok)throw new Error(publishData.error||"Your media uploaded, but Pixora couldn't publish it.");
     studioStatus.textContent="Published! Your "+(selectedType==="spark"?"Spark":selectedType==="story"?"Story":"post")+" is now in Pixora.";
     studioUpload.textContent="Published ✓";showToast(selectedType==="spark"?"Spark published!":selectedType==="story"?"Story published!":"Post published!");
-    if(selectedType==="story"){await loadStories();}else{await loadPosts(selectedType==="spark"?"spark":"all");if(selectedType==="spark")await loadHomeSparks();}
+    if(selectedType==="story"){await loadStories();}else if(selectedType==="spark"){document.getElementById("studioBackdrop").classList.add("hidden");document.getElementById("studioBackdrop").setAttribute("aria-hidden","true");setView("sparks");await loadHomeSparks();}else{await loadPosts("all");}
   }catch(error){
     studioStatus.textContent=error.message||"Publishing failed. Please try again.";
     studioUpload.disabled=false;studioUpload.textContent="Try again";
@@ -259,8 +262,9 @@ async function postAction(url,body){
  if(!response.ok)throw new Error(data.error||"Action failed.");return data;
 }
 function makeAction(label,symbol,count,active){
+ const paths={like:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.3a4.8 4.8 0 0 1 8.8 2.5Z"/></svg>',comment:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.3a7.7 7.7 0 0 1-7.7 7.7H5l1.2-3.2a7.7 7.7 0 1 1 14.3-4.2Z"/></svg>',share:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5"/><path d="M5 13v7h14v-7"/></svg>',save:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg>'};
  const button=document.createElement("button");button.type="button";button.className="engagement-button"+(active?" is-active":"");
- const icon=document.createElement("span");icon.className="engagement-icon";icon.textContent=symbol;
+ const icon=document.createElement("span");icon.className="engagement-icon";icon.innerHTML=paths[symbol]||"";
  const name=document.createElement("span");name.textContent=label;button.append(icon,name);
  if(count!==null){const n=document.createElement("small");n.className="engagement-count";n.textContent=count||0;button.append(n);}
  return button;
@@ -286,25 +290,25 @@ function createPostCard(post){
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
- const like=makeAction("Like","♥",post.likeCount,post.liked),comment=makeAction("Comment","●",post.commentCount),share=makeAction("Share","↗",post.shareCount),save=makeAction("Save",post.saved?"◆":"◇",null,post.saved);
+ const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
  if(post.isOwner){
   const remove=document.createElement("button");remove.type="button";remove.className="delete-content-button";remove.textContent="⋯";remove.setAttribute("aria-label","Delete your content");remove.title="Delete";
   remove.addEventListener("click",async()=>{if(!window.confirm("Delete this "+(spark?"Spark":"post")+"? This permanently removes it from Pixora."))return;remove.disabled=true;try{const response=await fetch("/api/posts/"+encodeURIComponent(post.id),{method:"DELETE",credentials:"same-origin",headers:{Accept:"application/json"}}),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not delete content.");card.remove();showToast("Content deleted.");}catch(error){remove.disabled=false;showToast(error.message);}});
   header.append(remove);
  }
- like.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/like");post.liked=d.liked;like.classList.toggle("is-active",d.liked);like.querySelector(".engagement-count").textContent=d.likeCount;}catch(e){showToast(e.message);}});
+ like.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/like");post.liked=d.liked;post.likeCount=d.likeCount;like.classList.toggle("is-active",d.liked);like.querySelector(".engagement-count").textContent=d.likeCount;}catch(e){showToast(e.message);}});
  const comments=document.createElement("div");comments.className="comments-panel hidden";
- comment.addEventListener("click",()=>{comments.classList.toggle("hidden");if(!comments.dataset.loaded)showComments(post.id,comments).then(()=>comments.dataset.loaded="1").catch(e=>showToast(e.message));});
- share.addEventListener("click",async()=>{const link=location.origin+"/?post="+post.id;try{await navigator.clipboard.writeText(link);const d=await postAction("/api/posts/"+post.id+"/share");share.querySelector(".engagement-count").textContent=d.shareCount;showToast("Post link copied!");}catch(e){showToast(e.message||"Couldn't share this post.");}});
- save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-icon").textContent=d.saved?"◆":"◇";showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
+ comment.addEventListener("click",()=>{comments.classList.toggle("hidden");form.classList.toggle("hidden");if(!comments.dataset.loaded)showComments(post.id,comments).then(()=>comments.dataset.loaded="1").catch(e=>showToast(e.message));});
+ share.addEventListener("click",async()=>{const link=location.origin+"/?post="+post.id;try{await navigator.clipboard.writeText(link);const d=await postAction("/api/posts/"+post.id+"/share");post.shareCount=d.shareCount;share.querySelector(".engagement-count").textContent=d.shareCount;showToast("Post link copied!");}catch(e){showToast(e.message||"Couldn't share this post.");}});
+ save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
  card.append(header,wrap);if(post.caption||spark)card.append(caption);
  if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);wrap.append(rail);}
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
- comment.addEventListener("click",()=>form.classList.toggle("hidden"));
- form.addEventListener("submit",async e=>{e.preventDefault();try{await postAction("/api/posts/"+post.id+"/comments",{body:input.value});input.value="";comments.dataset.loaded="";await showComments(post.id,comments);comments.dataset.loaded="1";showToast("Comment posted!");}catch(error){showToast(error.message);}});
+ 
+ form.addEventListener("submit",async e=>{e.preventDefault();try{await postAction("/api/posts/"+post.id+"/comments",{body:input.value});input.value="";post.commentCount=(post.commentCount||0)+1;comment.querySelector(".engagement-count").textContent=post.commentCount;comments.dataset.loaded="";await showComments(post.id,comments);comments.dataset.loaded="1";showToast("Comment posted!");}catch(error){showToast(error.message);}});
  card.append(comments,form);return card;
 }
 
@@ -341,8 +345,8 @@ async function loadPosts(type){
     if(!data.posts||data.posts.length===0){
       const empty=document.createElement("div");empty.className="empty-feed";
       const mark=document.createElement("span");mark.className="empty-feed-mark";mark.textContent="✦";
-      const title=document.createElement("h2");title.textContent=type==="spark"?"No Sparks yet":type==="saved"?"Nothing saved yet":"Your feed starts here";
-      const copy=document.createElement("p");copy.textContent=type==="spark"?"Publish a video as a Spark and it will show up here.":type==="saved"?"Tap Save on a post or Spark to keep it here.":"Be the first to share a moment on Pixora.";
+      const title=document.createElement("h2");title.textContent=type==="spark"?"No Sparks yet":type==="saved"?"Nothing saved yet":type==="following"?"Your Following feed is empty":"Your feed starts here";
+      const copy=document.createElement("p");copy.textContent=type==="spark"?"Publish a video as a Spark and it will show up here.":type==="saved"?"Tap Save on a post or Spark to keep it here.":type==="following"?"Follow people from your profile to see their posts and Sparks here.":"Be the first to share a moment on Pixora.";
       empty.append(mark,title,copy);column.append(empty);return;
     }
     data.posts.forEach(post=>column.append(createPostCard(post)));
