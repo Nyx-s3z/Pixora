@@ -410,8 +410,9 @@ function createPostCard(post){
  const spark=post.contentType==="spark",card=document.createElement("article");
  card.className="published-card"+(spark?" spark-card":"");card.dataset.postId=post.id;
  const header=document.createElement("div");header.className="published-header";
- const author=document.createElement("button");author.type="button";author.className="published-author published-author-link";author.setAttribute("aria-label","View @"+post.username+" profile");author.addEventListener("click",event=>{event.stopPropagation();openUserProfile(post.username);});
- const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(post.displayName,post.username);
+ const author=document.createElement("div");author.className="published-author";
+ const avatar=document.createElement("button");avatar.type="button";avatar.className="avatar published-author-avatar";avatar.setAttribute("aria-label","View @"+post.username+" profile");avatar.title="View @"+post.username+" profile";avatar.addEventListener("click",event=>{event.stopPropagation();openUserProfile(post.username);});
+ if(post.avatarUrl){const picture=document.createElement("img");picture.src=post.avatarUrl;picture.alt="";picture.loading="lazy";avatar.append(picture);}else avatar.textContent=initials(post.displayName,post.username);
  const identity=document.createElement("div"),name=document.createElement("strong"),handle=document.createElement("small");
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
  identity.append(name,handle);author.append(avatar,identity);header.append(author);
