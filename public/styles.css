@@ -512,3 +512,11 @@ body.sparks-view .spark-action-rail .engagement-button {
     box-shadow:none !important; backdrop-filter:none !important;
   }
 }
+
+
+/* Clickable author identity and public profile posts */
+.published-author-link{appearance:none;border:0;background:transparent;color:inherit;text-align:left;font:inherit;padding:0;cursor:pointer;}
+.published-author-link:hover strong{text-decoration:underline;}
+.profile-public-posts{display:flex;flex-direction:column;gap:18px;}
+.home-spark-card .published-caption{cursor:pointer;}
+.home-spark-card .published-caption:hover{text-decoration:underline;}
