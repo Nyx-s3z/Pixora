@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=14">
+  <link rel="stylesheet" href="/styles.css?v=15">
 </head>
 <body>
   <div class="app-shell">
@@ -119,7 +119,7 @@
       <input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" hidden>
       <label class="studio-field-label" for="contentType">Publish as</label>
       <select id="contentType" class="studio-select"><option value="post">Post · photo or video</option><option value="story">Story · disappears after 24 hours</option><option value="spark">Spark · short video</option></select>
-      <div class="studio-preview-wrap hidden" id="studioPreviewWrap"><img id="studioImagePreview" class="studio-preview hidden" alt="Selected media preview"><video id="studioVideoPreview" class="studio-preview hidden" controls playsinline></video><label class="studio-caption-label" for="studioCaption">Caption</label><textarea id="studioCaption" class="studio-caption-input" maxlength="2200" rows="3" placeholder="Write a caption..."></textarea><label class="studio-caption-label" for="studioOverlay">Text overlay</label><input id="studioOverlay" class="studio-overlay-input" maxlength="100" placeholder="Add text to your moment..."><div class="studio-overlay-preview" id="studioOverlayPreview"></div></div>
+      <div class="studio-preview-wrap hidden" id="studioPreviewWrap"><img id="studioImagePreview" class="studio-preview hidden" alt="Selected media preview"><video id="studioVideoPreview" class="studio-preview hidden" controls playsinline></video><div class="video-trim-controls hidden" id="videoTrimControls"><label>Trim video</label><div><span>Start (seconds)</span><input id="videoTrimStart" type="number" min="0" step="0.1" value="0"><span>End (seconds)</span><input id="videoTrimEnd" type="number" min="0" step="0.1" value="0"></div><small id="videoTrimHint">Choose the section you want to keep.</small></div><label class="studio-caption-label" for="studioCaption">Caption</label><textarea id="studioCaption" class="studio-caption-input" maxlength="2200" rows="3" placeholder="Write a caption..."></textarea><label class="studio-caption-label" for="studioOverlay">Text overlay</label><input id="studioOverlay" class="studio-overlay-input" maxlength="100" placeholder="Add text to your moment..."><div class="studio-overlay-preview" id="studioOverlayPreview"></div></div>
       <p class="studio-status" id="studioStatus" role="status">Your media will be uploaded securely and saved to your Pixora feed when you publish.</p>
       <div class="studio-actions"><button class="studio-secondary" id="studioCancel">Cancel</button><button class="studio-upload" id="studioUpload" disabled>Publish</button></div>
     </div>
