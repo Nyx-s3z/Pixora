@@ -425,7 +425,7 @@ function createPostCard(post){
   const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.textContent="Ⅱ";playback.setAttribute("aria-label","Pause video");
   const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video":"Pause video");};
   playback.addEventListener("click",event=>{event.stopPropagation();if(media.paused)media.play().catch(()=>{});else media.pause();});
-  media.addEventListener("click",()=>{if(media.paused)media.play().catch(()=>{});else media.pause();});
+  media.addEventListener("click",()=>{if(card.classList.contains("home-spark-card")){setView("sparks");return;}if(media.paused)media.play().catch(()=>{});else media.pause();});
   media.addEventListener("play",syncPlayback);media.addEventListener("pause",syncPlayback);
   wrap.append(sound,playback);
  }
