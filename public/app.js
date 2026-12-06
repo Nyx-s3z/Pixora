@@ -380,13 +380,18 @@ function createPostCard(post){
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
  identity.append(name,handle);author.append(avatar,identity);header.append(author);
  const media=document.createElement(post.resourceType==="video"?"video":"img");media.className="published-media";media.src=post.secureUrl;
- if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=true;media.muted=true;media.loop=true;}else media.controls=true;}
+ if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=true;media.muted=false;media.defaultMuted=false;media.loop=true;media.setAttribute("playsinline","");}else media.controls=true;}
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(spark&&post.resourceType==="video"){
-  const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";sound.textContent="Unmute";sound.setAttribute("aria-label","Turn video sound on");
-  sound.addEventListener("click",()=>{media.muted=!media.muted;sound.textContent=media.muted?"Unmute":"Mute";sound.setAttribute("aria-label",media.muted?"Turn video sound on":"Mute video");if(!media.muted)media.play().catch(()=>{});});
-  wrap.append(sound);
+  const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";sound.textContent="Mute";sound.setAttribute("aria-label","Mute video");
+  sound.addEventListener("click",event=>{event.stopPropagation();media.muted=!media.muted;sound.textContent=media.muted?"Unmute":"Mute";sound.setAttribute("aria-label",media.muted?"Turn video sound on":"Mute video");});
+  const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.textContent="Ⅱ";playback.setAttribute("aria-label","Pause video");
+  const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video":"Pause video");};
+  playback.addEventListener("click",event=>{event.stopPropagation();if(media.paused)media.play().catch(()=>{});else media.pause();});
+  media.addEventListener("click",()=>{if(media.paused)media.play().catch(()=>{});else media.pause();});
+  media.addEventListener("play",syncPlayback);media.addEventListener("pause",syncPlayback);
+  wrap.append(sound,playback);
  }
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
  const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
