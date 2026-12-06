@@ -48,9 +48,10 @@ function startSparksPlayback(cards,column){
   if(sparksActiveVideo){
    sparksActiveVideo.muted=!sparksSoundEnabled();
    sparksActiveVideo.defaultMuted=!sparksSoundEnabled();
-   const attempt=sparksActiveVideo.play();
+   const activeVideo=sparksActiveVideo;
+   const attempt=activeVideo.play();
    if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{
-    if(sparksSoundEnabled()&&sparksActiveVideo){sparksActiveVideo.muted=true;sparksActiveVideo.play().catch(()=>{});}
+    if(sparksSoundEnabled()&&activeVideo){activeVideo.muted=true;activeVideo.play().catch(()=>{});}
    });
    try{localStorage.setItem(sparksStorageKey(),bestCard.dataset.postId||"");}catch{}
   }
