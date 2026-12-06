@@ -15,9 +15,11 @@ const viewCopy = {
   messages:["Messages","Private conversations on Pixora."],
   notifications:["Notifications","Updates from your Pixora conversations and community."],
   profile:["Your profile","Your Pixora profile will use your linked Emnity identity."],
+  userProfile:["Profile","View this Pixora profile and their posts."],
   saved:["Saved","Your bookmarked Pixora moments."]
 };
 let activeView="home";
+let selectedPublicUsername=null;
 let feedRequestSequence=0;
 let homeSparksRequestSequence=0;
 function setView(view) {
@@ -35,6 +37,7 @@ function setView(view) {
   if(view==="home"){loadPosts("all");loadStories();loadHomeSparks();}
   else if(view==="sparks"||view==="saved"||view==="following") loadPosts(view==="sparks"?"spark":view==="saved"?"saved":"following");
   else if(view==="profile") loadProfile();
+  else if(view==="userProfile") loadPublicProfile(selectedPublicUsername);
   else if(view==="explore") loadExplore();
   else if(view==="messages") loadConversations();
   else if(view==="notifications") loadNotifications();
@@ -370,11 +373,44 @@ async function showComments(postId,container){
  if(!data.comments.length){container.textContent="No comments yet.";return;}
  data.comments.forEach(c=>{const p=document.createElement("p");const b=document.createElement("b");b.textContent="@"+c.username+" ";p.append(b,document.createTextNode(c.body));container.append(p);});
 }
+function openUserProfile(username){
+ selectedPublicUsername=String(username||"").trim();
+ if(!selectedPublicUsername)return;
+ setView("userProfile");
+}
+async function loadPublicProfile(username){
+ const column=document.getElementById("feedColumn"),requestId=++feedRequestSequence;
+ column.replaceChildren();
+ try{
+  const response=await fetch("/api/users/"+encodeURIComponent(username),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"That profile couldn't be loaded.");
+  if(requestId!==feedRequestSequence||activeView!=="userProfile")return;
+  const page=document.createElement("section");page.className="account-page";
+  const card=document.createElement("div");card.className="account-profile-card";
+  const top=document.createElement("div");top.className="account-profile-top";
+  const avatar=document.createElement("span");avatar.className="avatar account-profile-avatar";avatar.id="publicProfileAvatar";avatar.textContent=initials(data.user.displayName,data.user.username);
+  const identity=document.createElement("div");identity.className="account-profile-identity";
+  const name=document.createElement("h2");name.textContent=data.user.displayName||data.user.username;
+  const handle=document.createElement("p");handle.textContent="@"+data.user.username;identity.append(name,handle);
+  const follow=document.createElement("button");follow.type="button";follow.className="profile-settings-button";follow.textContent=data.isSelf?"Your profile":data.following?"Following":"Follow";follow.disabled=!!data.isSelf;
+  if(!data.isSelf)follow.addEventListener("click",async()=>{follow.disabled=true;try{const result=await fetch("/api/users/"+encodeURIComponent(data.user.username)+"/follow",{method:"POST",credentials:"same-origin",headers:{Accept:"application/json"}}),payload=await result.json();if(!result.ok)throw new Error(payload.error||"Could not update follow.");showToast(payload.following?"Following @"+data.user.username:"Unfollowed @"+data.user.username);loadPublicProfile(data.user.username);}catch(error){follow.disabled=false;showToast(error.message);}});
+  top.append(avatar,identity,follow);
+  const stats=document.createElement("div");stats.className="account-stats";
+  [["Posts & Sparks",data.counts.posts],["Followers",data.counts.followers],["Following",data.counts.following]].forEach(([label,value])=>{const item=document.createElement("div");item.className="account-stat";const strong=document.createElement("strong");strong.textContent=String(value);const small=document.createElement("span");small.textContent=label;item.append(strong,small);stats.append(item);});
+  card.append(top,stats);page.append(card);
+  const heading=document.createElement("div");heading.className="profile-posts-heading";const h3=document.createElement("h3");h3.textContent="Posts & Sparks";heading.append(h3);page.append(heading);
+  const posts=document.createElement("div");posts.className="profile-public-posts";
+  if(!data.posts.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent="No posts or Sparks yet.";posts.append(empty);}
+  else data.posts.forEach(post=>posts.append(createPostCard(post)));
+  page.append(posts);column.append(page);
+  if(data.user.avatarUrl)setAvatar("publicProfileAvatar",data.user.avatarUrl);
+ }catch(error){if(requestId!==feedRequestSequence||activeView!=="userProfile")return;const empty=document.createElement("div");empty.className="empty-feed";empty.textContent=error.message;column.append(empty);}
+}
 function createPostCard(post){
  const spark=post.contentType==="spark",card=document.createElement("article");
  card.className="published-card"+(spark?" spark-card":"");card.dataset.postId=post.id;
  const header=document.createElement("div");header.className="published-header";
- const author=document.createElement("div");author.className="published-author";
+ const author=document.createElement("button");author.type="button";author.className="published-author published-author-link";author.setAttribute("aria-label","View @"+post.username+" profile");author.addEventListener("click",event=>{event.stopPropagation();openUserProfile(post.username);});
  const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(post.displayName,post.username);
  const identity=document.createElement("div"),name=document.createElement("strong"),handle=document.createElement("small");
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
@@ -450,7 +486,7 @@ async function loadHomeSparks(){
   column.replaceChildren();
   const videoSparks=Array.isArray(data.posts)?data.posts.filter(post=>post.resourceType==="video"):[];
   if(!videoSparks.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
-  videoSparks.forEach(post=>column.append(createPostCard(post)));
+  videoSparks.forEach(post=>{const card=createPostCard(post);card.classList.add("home-spark-card");const caption=card.querySelector(".published-caption");if(caption){caption.setAttribute("role","link");caption.setAttribute("tabindex","0");caption.setAttribute("aria-label","Open this Spark in the Sparks feed");caption.addEventListener("click",()=>setView("sparks"));caption.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setView("sparks");}});}column.append(card);});
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
  }catch(error){
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
