@@ -152,6 +152,21 @@ app.get("/api/users",requireApiLogin,async(req,res)=>{
   res.json({users:result.rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}))});
  }catch(error){console.error("Pixora account search failed:",error.message);res.status(500).json({error:"Could not search Pixora accounts."});}
 });
+app.get("/api/users/:username",requireApiLogin,async(req,res)=>{
+ const username=String(req.params.username||"").trim().slice(0,20),viewerId=String(req.session.user.id);
+ if(!/^[A-Za-z0-9_-]{3,20}$/.test(username))return res.status(400).json({error:"Invalid username."});
+ try{
+  const found=await pool.query("SELECT user_id,username,display_name,avatar_url FROM pixora.accounts WHERE LOWER(username)=LOWER($1)",[username]);
+  if(!found.rowCount)return res.status(404).json({error:"That Pixora profile wasn't found."});
+  const account=found.rows[0],targetId=String(account.user_id);
+  const [counts,posts,follow]=await Promise.all([
+   pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.posts WHERE author_id=$1) AS posts,(SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following",[targetId]),
+   pool.query("SELECT p.id,p.author_id,p.username,p.display_name,p.content_type,p.resource_type,p.secure_url,p.caption,p.overlay_text,p.created_at,(SELECT COUNT(*)::int FROM pixora.post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT COUNT(*)::int FROM pixora.post_comments c WHERE c.post_id=p.id) AS comment_count,(SELECT COUNT(*)::int FROM pixora.post_shares s WHERE s.post_id=p.id) AS share_count,(SELECT COUNT(*)::int FROM pixora.post_saves sv WHERE sv.post_id=p.id) AS save_count,EXISTS(SELECT 1 FROM pixora.post_likes l WHERE l.post_id=p.id AND l.user_id=$2) AS liked,EXISTS(SELECT 1 FROM pixora.post_saves sv WHERE sv.post_id=p.id AND sv.user_id=$2) AS saved FROM pixora.posts p WHERE p.author_id=$1 ORDER BY p.id DESC LIMIT 60",[targetId,viewerId]),
+   pool.query("SELECT EXISTS(SELECT 1 FROM pixora.follows WHERE follower_id=$1 AND following_id=$2) AS following",[viewerId,targetId])
+  ]);
+  res.json({user:{username:account.username,displayName:account.display_name,avatarUrl:account.avatar_url},isSelf:targetId===viewerId,following:!!follow.rows[0].following,counts:counts.rows[0],posts:posts.rows.map(p=>({id:String(p.id),username:p.username,displayName:p.display_name,contentType:p.content_type,resourceType:p.resource_type,secureUrl:p.secure_url,caption:p.caption,overlayText:p.overlay_text,createdAt:p.created_at,likeCount:p.like_count,commentCount:p.comment_count,shareCount:p.share_count,saveCount:p.save_count,liked:p.liked,saved:p.saved,isOwner:String(p.author_id)===viewerId}))});
+ }catch(error){console.error("Pixora public profile failed:",error.message);res.status(500).json({error:"Could not load that Pixora profile."});}
+});
 app.post("/api/users/:username/follow",requireApiLogin,async(req,res)=>{
  const username=String(req.params.username||"").trim().slice(0,20),userId=String(req.session.user.id);
  if(!/^[A-Za-z0-9_-]{3,20}$/.test(username))return res.status(400).json({error:"Invalid username."});
