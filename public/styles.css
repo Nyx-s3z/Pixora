@@ -542,3 +542,15 @@ body.sparks-view .spark-action-rail .engagement-button {
 /* Spark creator identity is a full-width profile target. */
 .spark-card .published-author{cursor:pointer;}
 .spark-card .published-author>div{cursor:pointer;}
+
+/* Reliable Spark author target and visible touch playback controls */
+.published-header .published-author-link{display:flex;align-items:center;gap:10px;min-width:0;max-width:calc(100% - 54px);padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;position:relative;z-index:7;pointer-events:auto;}
+.published-author-link .published-author-identity{display:grid;gap:4px;min-width:0;}
+.published-author-link strong,.published-author-link small{display:block;text-align:left;}
+.published-author-avatar{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;overflow:hidden;flex:0 0 48px;}
+.published-author-avatar img{width:100%;height:100%;object-fit:cover;display:block;}
+.spark-card .published-header{z-index:8;pointer-events:none;}
+.spark-card .published-header .published-author-link{pointer-events:auto;}
+.spark-card .spark-playback-toggle{display:grid!important;opacity:1;z-index:10;touch-action:manipulation;}
+.spark-card .spark-sound{display:block!important;z-index:10;touch-action:manipulation;}
+.spark-card .published-overlay{pointer-events:none;text-shadow:none;}
