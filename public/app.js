@@ -44,6 +44,7 @@ function setView(view) {
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
 document.querySelectorAll("[data-feed]").forEach(button=>button.addEventListener("click",()=>{const mode=button.dataset.feed;document.querySelectorAll("[data-feed]").forEach(item=>item.classList.toggle("selected",item===button));setView(mode==="following"?"following":"home");}));
+document.getElementById("mobileProfileButton")?.addEventListener("click",()=>setView("profile"));
 document.getElementById("accountSwitcher").addEventListener("click",()=>setView("profile"));
 const accountMenu=document.getElementById("accountMenu"),accountMenuToggle=document.getElementById("accountMenuToggle");
 accountMenuToggle.addEventListener("click",event=>{event.stopPropagation();accountMenu.classList.toggle("hidden");accountMenuToggle.setAttribute("aria-expanded",String(!accountMenu.classList.contains("hidden")));});
@@ -65,6 +66,8 @@ function setAvatar(id,value){
 let pixoraAvatarUrl=null,emnityAvatarUrl=null;
 let signedInUser=null;
 function setAccountText(id,value){const node=document.getElementById(id);if(node)node.textContent=value;}
+async function loadMobileProfileAvatar(){try{const response=await fetch("/api/account",{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});if(!response.ok)return;const data=await response.json(),user=data.user||{},node=document.getElementById("mobileProfileAvatar");if(node)setAvatarElement(node,user.avatarUrl||user.emnityAvatarUrl||null,user.displayName,user.username);}catch(error){console.warn("Mobile profile avatar unavailable:",error);}}
+loadMobileProfileAvatar();
 async function loadAccount(){
   try{
     const response=await fetch("/api/me",{method:"GET",credentials:"same-origin",headers:{Accept:"application/json"},cache:"no-store"});
@@ -440,18 +443,18 @@ function createPostCard(post){
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
  identity.append(name,handle);author.append(avatar,identity);author.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openUserProfile(post.username);});header.append(author);
  const media=document.createElement(post.resourceType==="video"?"video":"img");media.className="published-media";media.src=post.secureUrl;
- if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=false;media.muted=false;media.defaultMuted=false;media.loop=true;media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");}else media.controls=true;}
+ if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=false;media.removeAttribute("autoplay");media.muted=false;media.defaultMuted=false;media.loop=true;media.playsInline=true;media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");media.preload="metadata";}else media.controls=true;}
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(spark&&post.resourceType==="video"){
   const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";sound.textContent="Sound on";sound.setAttribute("aria-label","Turn sound off");
   const syncSound=()=>{sound.textContent=media.muted?"Sound off":"Sound on";sound.setAttribute("aria-label",media.muted?"Turn sound on":"Turn sound off");};
   const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.textContent="▶";playback.setAttribute("aria-label","Play video with sound");
-  const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video with sound":"Pause video");playback.classList.toggle("is-paused",media.paused);};
+  const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video with sound":"Pause video");playback.title=media.paused?"Play":"Pause";playback.classList.toggle("is-paused",media.paused);playback.dataset.state=media.paused?"paused":"playing";};
   const startPlayback=()=>{media.muted=false;media.defaultMuted=false;const attempt=media.play();if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{syncPlayback();});};
   playback.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();if(media.paused)startPlayback();else media.pause();});
   sound.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();media.muted=!media.muted;syncSound();if(!media.muted&&media.paused)startPlayback();});
-  media.addEventListener("click",event=>{event.stopPropagation();if(card.classList.contains("home-spark-card")){setView("sparks");return;}if(media.paused)startPlayback();else media.pause();});
+  media.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();if(media.paused)startPlayback();else media.pause();});
   media.addEventListener("play",()=>{syncPlayback();syncSound();});media.addEventListener("pause",syncPlayback);media.addEventListener("volumechange",syncSound);media.addEventListener("ended",syncPlayback);
   syncPlayback();syncSound();wrap.append(sound,playback);
  }
@@ -513,7 +516,7 @@ async function loadHomeSparks(){
   const videoSparks=Array.isArray(data.posts)?data.posts.filter(post=>post.resourceType==="video"):[];
   if(!videoSparks.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
   videoSparks.forEach(post=>{const card=createPostCard(post);card.classList.add("home-spark-card");const caption=card.querySelector(".published-caption");if(caption){caption.setAttribute("role","link");caption.setAttribute("tabindex","0");caption.setAttribute("aria-label","Open this Spark in the Sparks feed");caption.addEventListener("click",()=>setView("sparks"));caption.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setView("sparks");}});}column.append(card);});
-  if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>.65)video.play().catch(()=>{});else video.pause();}),{threshold:[0,.65,1]});column.querySelectorAll(".spark-card").forEach(card=>observer.observe(card));}
+  // Mobile-first: never start a Spark until the viewer taps Play.
  }catch(error){
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
   console.error("Pixora home Sparks failed:",error);
@@ -581,7 +584,7 @@ async function loadPosts(type){
       empty.append(mark,title,copy);column.append(empty);return;
     }
     visiblePosts.forEach(post=>column.append(createPostCard(post)));
-    if(type==="spark"&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>.7)entry.target.play().catch(()=>{});else entry.target.pause();}),{threshold:[0,.7,1]});column.querySelectorAll(".spark-card video").forEach(video=>observer.observe(video));}
+    // Do not autoplay in the mobile Sparks feed. Play/pause is user-controlled.
   }catch(error){
     if(requestId!==feedRequestSequence||activeView!==requestedView)return;
     console.error("Pixora feed failed:",error);
