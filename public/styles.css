@@ -641,3 +641,56 @@ body.sparks-view .spark-card .spark-message-poster:disabled{
  opacity:.65;
  cursor:wait;
 }
+
+
+/* Dedicated Sparks: keep captions off the video; reveal them from the three-dot rail action. */
+body.sparks-view .spark-card>.published-caption{display:none!important;}
+body.sparks-view .spark-card .spark-description-toggle{
+ display:flex!important;
+ align-items:center;
+ justify-content:center;
+ width:46px;
+ min-width:46px;
+ height:42px;
+ padding:6px!important;
+ border:0;
+ border-radius:12px;
+ background:#17132188!important;
+ color:#fff;
+ cursor:pointer;
+}
+body.sparks-view .spark-card .spark-description-toggle .engagement-icon{
+ display:block!important;
+ width:23px;
+ height:23px;
+ font-size:23px;
+}
+body.sparks-view .spark-card .spark-description-panel{
+ position:absolute;
+ z-index:60;
+ right:74px;
+ bottom:82px;
+ width:min(300px,calc(100% - 112px));
+ max-height:min(42vh,260px);
+ overflow-y:auto;
+ padding:14px 16px;
+ border:1px solid #ffffff2b;
+ border-radius:14px;
+ background:#171321f5;
+ color:#f5f0ff;
+ box-shadow:0 10px 32px #0009;
+ backdrop-filter:blur(16px);
+}
+body.sparks-view .spark-card .spark-description-panel strong{
+ display:block;
+ margin:0 0 7px;
+ font-size:13px;
+}
+body.sparks-view .spark-card .spark-description-panel p{
+ margin:0;
+ color:#ddd4ea;
+ font-size:13px;
+ line-height:1.5;
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+}
