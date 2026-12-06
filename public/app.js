@@ -432,28 +432,28 @@ function createPostCard(post){
  const spark=post.contentType==="spark",card=document.createElement("article");
  card.className="published-card"+(spark?" spark-card":"");card.dataset.postId=post.id;
  const header=document.createElement("div");header.className="published-header";
- const author=document.createElement("div");author.className="published-author";
- const avatar=document.createElement("button");avatar.type="button";avatar.className="avatar published-author-avatar";avatar.setAttribute("aria-label","View @"+post.username+" profile");avatar.title="View @"+post.username+" profile";avatar.addEventListener("click",event=>{event.stopPropagation();openUserProfile(post.username);});
+ const author=document.createElement("button");author.type="button";author.className="published-author published-author-link";author.setAttribute("aria-label","Open @"+post.username+" profile");
+ const avatar=document.createElement("span");avatar.className="avatar published-author-avatar";
  if(post.avatarUrl){const picture=document.createElement("img");picture.src=post.avatarUrl;picture.alt="";picture.loading="lazy";avatar.append(picture);}else avatar.textContent=initials(post.displayName,post.username);
- const identity=document.createElement("div"),name=document.createElement("strong"),handle=document.createElement("small");
+ const identity=document.createElement("span");identity.className="published-author-identity";
+ const name=document.createElement("strong"),handle=document.createElement("small");
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
- identity.append(name,handle);author.append(avatar,identity);author.setAttribute("role","link");author.setAttribute("tabindex","0");author.setAttribute("aria-label","Open @"+post.username+" profile");author.addEventListener("click",event=>{if(event.target.closest("button"))return;event.stopPropagation();openUserProfile(post.username);});author.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openUserProfile(post.username);}});header.append(author);
+ identity.append(name,handle);author.append(avatar,identity);author.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openUserProfile(post.username);});header.append(author);
  const media=document.createElement(post.resourceType==="video"?"video":"img");media.className="published-media";media.src=post.secureUrl;
- if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=true;media.muted=false;media.defaultMuted=false;media.loop=true;media.setAttribute("playsinline","");}else media.controls=true;}
+ if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=false;media.muted=false;media.defaultMuted=false;media.loop=true;media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");}else media.controls=true;}
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(spark&&post.resourceType==="video"){
-  const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";
-  const syncSound=()=>{sound.textContent=media.muted?"Unmute":"Mute";sound.setAttribute("aria-label",media.muted?"Turn video sound on":"Mute video");};
-  syncSound();
-  media.addEventListener("volumechange",syncSound);
-  sound.addEventListener("click",event=>{event.stopPropagation();if(media.muted){media.muted=false;media.defaultMuted=false;media.play().catch(()=>{});}else media.muted=true;syncSound();});
-  const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.textContent="Ⅱ";playback.setAttribute("aria-label","Pause video");
-  const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video":"Pause video");};
-  playback.addEventListener("click",event=>{event.stopPropagation();if(media.paused)media.play().catch(()=>{});else media.pause();});
-  media.addEventListener("click",()=>{if(card.classList.contains("home-spark-card")){setView("sparks");return;}if(media.paused)media.play().catch(()=>{});else media.pause();});
-  media.addEventListener("play",syncPlayback);media.addEventListener("pause",syncPlayback);
-  wrap.append(sound,playback);
+  const sound=document.createElement("button");sound.type="button";sound.className="spark-sound";sound.textContent="Sound on";sound.setAttribute("aria-label","Turn sound off");
+  const syncSound=()=>{sound.textContent=media.muted?"Sound off":"Sound on";sound.setAttribute("aria-label",media.muted?"Turn sound on":"Turn sound off");};
+  const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.textContent="▶";playback.setAttribute("aria-label","Play video with sound");
+  const syncPlayback=()=>{playback.textContent=media.paused?"▶":"Ⅱ";playback.setAttribute("aria-label",media.paused?"Play video with sound":"Pause video");playback.classList.toggle("is-paused",media.paused);};
+  const startPlayback=()=>{media.muted=false;media.defaultMuted=false;const attempt=media.play();if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{syncPlayback();});};
+  playback.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();if(media.paused)startPlayback();else media.pause();});
+  sound.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();media.muted=!media.muted;syncSound();if(!media.muted&&media.paused)startPlayback();});
+  media.addEventListener("click",event=>{event.stopPropagation();if(card.classList.contains("home-spark-card")){setView("sparks");return;}if(media.paused)startPlayback();else media.pause();});
+  media.addEventListener("play",()=>{syncPlayback();syncSound();});media.addEventListener("pause",syncPlayback);media.addEventListener("volumechange",syncSound);media.addEventListener("ended",syncPlayback);
+  syncPlayback();syncSound();wrap.append(sound,playback);
  }
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
  const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
