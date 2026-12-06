@@ -586,3 +586,58 @@ body.sparks-view .spark-action-rail .engagement-button {
  .home-spark-card .published-media{height:100%;width:100%;object-fit:cover;}
  .spark-card .spark-message-poster{left:12px;right:12px;bottom:12px;width:auto;min-height:44px;border-radius:14px;background:#171321ee;}
 }
+
+
+/* Dedicated Sparks: reserve a real footer below the video for poster messaging. */
+body.sparks-view .spark-card{
+ display:flex;
+ flex-direction:column;
+ align-items:stretch;
+ justify-content:flex-start;
+ gap:0;
+ padding:0;
+}
+body.sparks-view .spark-card .published-media-wrap{
+ position:relative;
+ flex:1 1 auto;
+ width:100%;
+ height:auto;
+ min-height:0;
+ max-height:none;
+ max-width:none;
+ aspect-ratio:auto;
+}
+body.sparks-view .spark-card .published-media{
+ display:block;
+ width:100%;
+ height:100%;
+ max-height:100%;
+ object-fit:contain;
+}
+body.sparks-view .spark-card .spark-message-poster{
+ position:relative;
+ inset:auto;
+ z-index:40;
+ display:flex;
+ flex:0 0 52px;
+ align-items:center;
+ justify-content:center;
+ width:calc(100% - 24px);
+ min-height:52px;
+ margin:0 12px 10px;
+ padding:10px 16px;
+ border:1px solid #ffffff35;
+ border-radius:13px;
+ background:#171321;
+ color:#fff;
+ text-align:center;
+ font:600 13px Nunito,sans-serif;
+}
+body.sparks-view .spark-card .spark-message-poster:after{content:none;}
+body.sparks-view .spark-card .published-caption{
+ bottom:72px;
+}
+body.sparks-view .spark-card .spark-message-poster:disabled{
+ opacity:.65;
+ cursor:wait;
+}

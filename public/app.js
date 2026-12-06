@@ -24,6 +24,9 @@ let feedRequestSequence=0;
 let homeSparksRequestSequence=0;
 let sparksPlaybackObserver=null,sparksVisibilityHandler=null,sparksActiveVideo=null;
 function sparksStorageKey(){return "pixora:sparks:last-post:" + String(signedInUser?.id||signedInUser?.username||"guest");}
+function sparksSoundKey(){return "pixora:sparks:sound:" + String(signedInUser?.id||signedInUser?.username||"guest");}
+function sparksSoundEnabled(){try{return localStorage.getItem(sparksSoundKey())!=="off";}catch{return true;}}
+function setSparksSoundEnabled(enabled){try{localStorage.setItem(sparksSoundKey(),enabled?"on":"off");}catch{}}
 function stopSparksPlayback(){
  if(sparksPlaybackObserver){sparksPlaybackObserver.disconnect();sparksPlaybackObserver=null;}
  if(sparksVisibilityHandler){document.removeEventListener("visibilitychange",sparksVisibilityHandler);sparksVisibilityHandler=null;}
@@ -43,9 +46,13 @@ function startSparksPlayback(cards,column){
   sparksActiveVideo=nextVideo;
   cards.forEach(card=>{const video=card.querySelector("video");if(!video)return;if(video!==sparksActiveVideo)video.pause();});
   if(sparksActiveVideo){
-   if(sparksActiveVideo.paused&&sparksActiveVideo.muted===false)sparksActiveVideo.muted=true;
-   if(sparksActiveVideo.paused&&sparksActiveVideo.defaultMuted!==true)sparksActiveVideo.defaultMuted=true;
-   sparksActiveVideo.play().catch(()=>{});
+   sparksActiveVideo.muted=!sparksSoundEnabled();
+   sparksActiveVideo.defaultMuted=!sparksSoundEnabled();
+   const activeVideo=sparksActiveVideo;
+   const attempt=activeVideo.play();
+   if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{
+    if(sparksSoundEnabled()&&activeVideo){activeVideo.muted=true;activeVideo.play().catch(()=>{});}
+   });
    try{localStorage.setItem(sparksStorageKey(),bestCard.dataset.postId||"");}catch{}
   }
  };
@@ -53,7 +60,7 @@ function startSparksPlayback(cards,column){
   sparksPlaybackObserver=new IntersectionObserver(entries=>{entries.forEach(entry=>ratios.set(entry.target,entry.isIntersecting?entry.intersectionRatio:0));updateActive();},{root:column,threshold:[0,.1,.25,.4,.5,.55,.65,.75,.9,1]});
   cards.forEach(card=>sparksPlaybackObserver.observe(card));
  }else{
-  const first=cards[0],video=first.querySelector("video");if(video){video.muted=true;video.defaultMuted=true;sparksActiveVideo=video;video.play().catch(()=>{});try{localStorage.setItem(sparksStorageKey(),first.dataset.postId||"");}catch{}}
+  const first=cards[0],video=first.querySelector("video");if(video){video.muted=!sparksSoundEnabled();video.defaultMuted=!sparksSoundEnabled();sparksActiveVideo=video;video.play().catch(()=>{});try{localStorage.setItem(sparksStorageKey(),first.dataset.postId||"");}catch{}}
  }
  sparksVisibilityHandler=()=>{if(document.hidden){cards.forEach(card=>card.querySelector("video")?.pause());sparksActiveVideo=null;}else updateActive();};
  document.addEventListener("visibilitychange",sparksVisibilityHandler);
@@ -481,7 +488,7 @@ function createPostCard(post){
  name.textContent=post.displayName||post.username;handle.textContent="@"+post.username+" · "+new Date(post.createdAt).toLocaleString();
  identity.append(name,handle);author.append(avatar,identity);author.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openUserProfile(post.username);});header.append(author);
  const media=document.createElement(post.resourceType==="video"?"video":"img");media.className="published-media";media.src=post.secureUrl;
- if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=false;media.removeAttribute("autoplay");media.muted=true;media.defaultMuted=true;media.loop=true;media.playsInline=true;media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");media.preload="metadata";}else media.controls=true;}
+ if(post.resourceType==="video"){media.playsInline=true;media.preload="metadata";if(spark){media.autoplay=false;media.removeAttribute("autoplay");media.muted=!sparksSoundEnabled();media.defaultMuted=!sparksSoundEnabled();media.loop=true;media.playsInline=true;media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");media.preload="metadata";}else media.controls=true;}
  else{media.alt=post.caption||"Pixora post";media.loading="lazy";}
  const wrap=document.createElement("div");wrap.className="published-media-wrap";wrap.append(media);
  if(spark&&post.resourceType==="video"){
@@ -489,25 +496,29 @@ function createPostCard(post){
   const syncSound=()=>{sound.textContent=media.muted?"Sound off":"Sound on";sound.setAttribute("aria-label",media.muted?"Turn sound on":"Turn sound off");};
   const playback=document.createElement("button");playback.type="button";playback.className="spark-playback-toggle";playback.setAttribute("aria-label","Play video");
   const syncPlayback=()=>{playback.innerHTML=media.paused?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM15 5h4v14h-4z"/></svg>';playback.setAttribute("aria-label",media.paused?"Play video":"Pause video");playback.title=media.paused?"Play":"Pause";playback.classList.toggle("is-paused",media.paused);playback.dataset.state=media.paused?"paused":"playing";};
-  const startPlayback=()=>{const attempt=media.play();if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{syncPlayback();});};
+  const startPlayback=()=>{media.muted=!sparksSoundEnabled();media.defaultMuted=!sparksSoundEnabled();const attempt=media.play();if(attempt&&typeof attempt.catch==="function")attempt.catch(()=>{if(sparksSoundEnabled()){media.muted=true;media.play().catch(()=>{});}syncPlayback();syncSound();});};
   playback.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();if(media.paused)startPlayback();else media.pause();});
-  sound.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();media.muted=!media.muted;syncSound();if(!media.muted&&media.paused)startPlayback();});
+  sound.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const enabled=media.muted;setSparksSoundEnabled(enabled);media.muted=!enabled;media.defaultMuted=!enabled;syncSound();if(enabled&&media.paused)startPlayback();});
   media.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();if(media.paused)startPlayback();else media.pause();});
   media.addEventListener("play",()=>{syncPlayback();syncSound();});media.addEventListener("pause",syncPlayback);media.addEventListener("volumechange",syncSound);media.addEventListener("ended",syncPlayback);
   syncPlayback();syncSound();wrap.append(sound,playback);
  }
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
+ let messageButton=null;
  if(spark){
-  const message=document.createElement("button");message.type="button";message.className="spark-message-poster";message.textContent="Message the poster";
-  message.addEventListener("click",async event=>{
+  messageButton=document.createElement("button");messageButton.type="button";messageButton.className="spark-message-poster";messageButton.textContent="Message the poster";
+  messageButton.addEventListener("click",async event=>{
    event.preventDefault();event.stopPropagation();
-   if(String(post.username).toLowerCase()===String(signedInUser?.username||"").toLowerCase()){showToast("You can’t message yourself.");return;}
-   message.disabled=true;
-   try{const result=await postAction("/api/conversations",{username:post.username});setView("messages",result.conversationId);}
-   catch(error){showToast(error.message||"Could not start this conversation.");}
-   finally{message.disabled=false;}
+   if(!signedInUser?.username){showToast("Your Pixora account is still loading. Try again in a moment.");return;}
+   if(String(post.username).toLowerCase()===String(signedInUser.username).toLowerCase()){showToast("You can’t message yourself.");return;}
+   messageButton.disabled=true;
+   try{
+    const result=await postAction("/api/conversations",{username:String(post.username||"").trim().replace(/^@/,"")});
+    if(!result.conversationId)throw new Error("Pixora didn't return a conversation. Please try again.");
+    setView("messages",String(result.conversationId));
+   }catch(error){showToast(error.message||"Could not start this conversation.");}
+   finally{messageButton.disabled=false;}
   });
-  wrap.append(message);
  }
  const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
  if(post.isOwner){
@@ -521,7 +532,7 @@ function createPostCard(post){
  share.addEventListener("click",async()=>{const link=location.origin+"/?post="+post.id;try{await navigator.clipboard.writeText(link);const d=await postAction("/api/posts/"+post.id+"/share");post.shareCount=d.shareCount;share.querySelector(".engagement-count").textContent=d.shareCount;showToast("Post link copied!");}catch(e){showToast(e.message||"Couldn't share this post.");}});
  save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
- card.append(header,wrap);if(post.caption||spark)card.append(caption);
+ card.append(header,wrap);if(messageButton)card.append(messageButton);if(post.caption||spark)card.append(caption);
  if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);}
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
