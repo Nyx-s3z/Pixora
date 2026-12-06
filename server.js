@@ -106,7 +106,7 @@ app.get("/api/account",requireApiLogin,async(req,res)=>{
   const counts=await pool.query("SELECT (SELECT COUNT(*)::int FROM pixora.follows WHERE following_id=$1) AS followers,(SELECT COUNT(*)::int FROM pixora.follows WHERE follower_id=$1) AS following,(SELECT COUNT(*)::int FROM pixora.posts WHERE author_id=$1) AS posts",[userId]);
   const followers=await pool.query("SELECT a.user_id,a.username,a.display_name,EXISTS(SELECT 1 FROM pixora.follows f2 WHERE f2.follower_id=$1 AND f2.following_id=a.user_id) AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.follower_id WHERE f.following_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
   const following=await pool.query("SELECT a.user_id,a.username,a.display_name,TRUE AS following FROM pixora.follows f JOIN pixora.accounts a ON a.user_id=f.following_id WHERE f.follower_id=$1 ORDER BY f.created_at DESC LIMIT 100",[userId]);
-  const clean=rows=>rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}));
+  const clean=rows=>rows.map(row=>({username:row.username,displayName:row.display_name,avatarUrl:row.avatar_url,following:row.following}));
   res.json({user:{username:profile.rows[0].username,displayName:profile.rows[0].display_name,siteRole:profile.rows[0].site_role,avatarUrl:profile.rows[0].avatar_url||req.session.user.avatarData||null,avatarSource:profile.rows[0].avatar_source||"emnity",emnityAvatarUrl:req.session.user.avatarData||null},stats:counts.rows[0],followers:clean(followers.rows),following:clean(following.rows)});
  }catch(error){console.error("Pixora account profile failed:",error.message);res.status(500).json({error:"Could not load your account."});}
 });
@@ -148,7 +148,7 @@ app.get("/api/users",requireApiLogin,async(req,res)=>{
  const search=String(req.query.search||"").trim().slice(0,40);
  if(search.length<1)return res.json({users:[]});
  try{
-  const result=await pool.query("SELECT a.username,a.display_name,EXISTS(SELECT 1 FROM pixora.follows f WHERE f.follower_id=$1 AND f.following_id=a.user_id) AS following FROM pixora.accounts a WHERE a.user_id<>$1 AND (a.username ILIKE $2 OR a.display_name ILIKE $2) ORDER BY a.username LIMIT 20",[String(req.session.user.id),"%"+search+"%"]);
+  const result=await pool.query("SELECT a.username,a.display_name,a.avatar_url,EXISTS(SELECT 1 FROM pixora.follows f WHERE f.follower_id=$1 AND f.following_id=a.user_id) AS following FROM pixora.accounts a WHERE a.user_id<>$1 AND (a.username ILIKE $2 OR a.display_name ILIKE $2) ORDER BY a.username LIMIT 20",[String(req.session.user.id),"%"+search+"%"]);
   res.json({users:result.rows.map(row=>({username:row.username,displayName:row.display_name,following:row.following}))});
  }catch(error){console.error("Pixora account search failed:",error.message);res.status(500).json({error:"Could not search Pixora accounts."});}
 });

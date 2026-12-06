@@ -55,6 +55,7 @@ function initials(name,username) {
   const source=String(name||username||"?").trim(),words=source.split(/\s+/).filter(Boolean);
   return (words.length>1?words[0][0]+words[1][0]:source.slice(0,2)).toUpperCase();
 }
+function setAvatarElement(element,url,name,username){if(url&&/^https:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";img.loading="lazy";element.textContent="";element.append(img);element.classList.add("has-avatar-image");}else{element.textContent=initials(name,username);}}
 function setAvatar(id,value){
  const element=document.getElementById(id);if(!element)return;
  if(value&&/^https:\/\//i.test(value)||value&&/^data:image\//i.test(value)){
@@ -125,7 +126,7 @@ async function loadProfile(){
     document.getElementById("accountFollowerCount").textContent=data.stats.followers;
     document.getElementById("accountFollowingCount").textContent=data.stats.following;
     document.getElementById("accountPostCount").textContent=data.stats.posts;
-    document.getElementById("settingsAvatar").textContent=mark;
+    setAvatar("settingsAvatar",user.avatarUrl||emnityAvatarUrl||mark);
     document.getElementById("settingsDisplayName").textContent=user.displayName||user.username;
     document.getElementById("settingsUsername").textContent="@"+user.username;
     document.getElementById("settingsSiteRole").textContent=user.siteRole||"Member";
@@ -165,7 +166,7 @@ async function loadProfile(){
       if(!items.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent=kind==="followers"?"No followers yet.":"You're not following anyone yet.";list.append(empty);return;}
       for(const person of items){
         const row=document.createElement("div");row.className="account-user-row";
-        const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(person.displayName,person.username);
+        const avatar=document.createElement("span");avatar.className="avatar";setAvatarElement(avatar,person.avatarUrl,person.displayName,person.username);
         const copy=document.createElement("div");copy.className="account-user-copy";
         const name=document.createElement("strong");name.textContent=person.displayName||person.username;
         const handle=document.createElement("small");handle.textContent="@"+person.username;copy.append(name,handle);
@@ -185,7 +186,7 @@ async function loadProfile(){
         results.replaceChildren();if(!payload.users.length){const empty=document.createElement("div");empty.className="account-empty";empty.textContent="No Pixora accounts found.";results.append(empty);return;}
         payload.users.forEach(person=>{
           const row=document.createElement("div");row.className="account-user-row";
-          const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=initials(person.displayName,person.username);
+          const avatar=document.createElement("span");avatar.className="avatar";setAvatarElement(avatar,person.avatarUrl,person.displayName,person.username);
           const copy=document.createElement("div");copy.className="account-user-copy";const name=document.createElement("strong");name.textContent=person.displayName;const handle=document.createElement("small");handle.textContent="@"+person.username;copy.append(name,handle);
           const follow=document.createElement("button");follow.className="account-follow-button"+(person.following?" following":"");follow.textContent=person.following?"Following":"Follow";follow.dataset.followUsername=person.username;
           row.append(avatar,copy,follow);results.append(row);
@@ -261,9 +262,9 @@ const studioPreviewWrap=document.getElementById("studioPreviewWrap");
 const imagePreview=document.getElementById("studioImagePreview");
 const videoPreview=document.getElementById("studioVideoPreview");
 const contentType=document.getElementById("contentType");
-let selectedMedia=null,previewUrl=null;
+let selectedMedia=null,previewUrl=null,videoDuration=0;
 function resetStudio(){
- clearPreviewUrl();selectedMedia=null;mediaFile.value="";document.getElementById("studioCaption").value="";document.getElementById("studioOverlay").value="";contentType.value="post";
+ clearPreviewUrl();selectedMedia=null;videoDuration=0;mediaFile.value="";document.getElementById("videoTrimControls").classList.add("hidden");document.getElementById("studioCaption").value="";document.getElementById("studioOverlay").value="";contentType.value="post";
  studioPreviewWrap.classList.add("hidden");imagePreview.classList.add("hidden");videoPreview.classList.add("hidden");
  imagePreview.removeAttribute("src");videoPreview.pause();videoPreview.removeAttribute("src");videoPreview.load();
  document.getElementById("studioOverlayPreview").textContent="";document.getElementById("studioOverlayPreview").classList.remove("visible");
@@ -302,8 +303,7 @@ mediaFile.addEventListener("change",()=>{
   if(!isVideo&&contentType.value==="spark")contentType.value="post";
   previewUrl=URL.createObjectURL(selectedMedia);studioPreviewWrap.classList.remove("hidden");
   imagePreview.classList.toggle("hidden",isVideo);videoPreview.classList.toggle("hidden",!isVideo);
-  if(isVideo){videoPreview.src=previewUrl;imagePreview.removeAttribute("src");}
-  else{imagePreview.src=previewUrl;videoPreview.pause();videoPreview.removeAttribute("src");videoPreview.load();}
+  if(isVideo){videoPreview.src=previewUrl;imagePreview.removeAttribute("src");document.getElementById("videoTrimControls").classList.remove("hidden");videoPreview.onloadedmetadata=()=>{videoDuration=videoPreview.duration||0;document.getElementById("videoTrimStart").value="0";document.getElementById("videoTrimEnd").value=videoDuration.toFixed(1);document.getElementById("videoTrimEnd").max=String(videoDuration);document.getElementById("videoTrimStart").max=String(videoDuration);document.getElementById("videoTrimHint").textContent="Video length: "+videoDuration.toFixed(1)+" seconds. Set the start and end points.";};}else{document.getElementById("videoTrimControls").classList.add("hidden");imagePreview.src=previewUrl;videoPreview.pause();videoPreview.removeAttribute("src");videoPreview.load();}
   studioStatus.textContent=selectedMedia.name+" selected · "+(selectedMedia.size/(1024*1024)).toFixed(1)+" MB.";
 });
 document.getElementById("studioOverlay").addEventListener("input",event=>{
@@ -311,15 +311,37 @@ document.getElementById("studioOverlay").addEventListener("input",event=>{
   preview.textContent=event.target.value;preview.classList.toggle("visible",Boolean(event.target.value.trim()));
 });
 
+async function getTrimmedVideoFile(){
+ if(!selectedMedia?.type.startsWith("video/"))return selectedMedia;
+ const start=Math.max(0,Math.min(videoDuration,Number(document.getElementById("videoTrimStart").value)||0));
+ const end=Math.max(start,Math.min(videoDuration,Number(document.getElementById("videoTrimEnd").value)||videoDuration));
+ if(end-start<0.5)throw new Error("Choose at least half a second of video.");
+ if(start===0&&Math.abs(end-videoDuration)<0.15)return selectedMedia;
+ const capture=videoPreview.captureStream?.();
+ if(!capture||!window.MediaRecorder)throw new Error("Video trimming isn't supported by this browser. Try the latest Chrome or Edge.");
+ await new Promise(resolve=>{if(videoPreview.readyState>=1)resolve();else videoPreview.addEventListener("loadedmetadata",resolve,{once:true});});
+ videoPreview.pause();videoPreview.currentTime=start;
+ await new Promise(resolve=>videoPreview.addEventListener("seeked",resolve,{once:true}));
+ const chunks=[],recorder=new MediaRecorder(capture);
+ const result=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onerror=()=>reject(new Error("Couldn't trim this video. Try another file."));recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||"video/webm"}));});
+ recorder.start(200);
+ const stop=()=>{if(recorder.state!=="inactive")recorder.stop();videoPreview.pause();};
+ videoPreview.addEventListener("timeupdate",function onTime(){if(videoPreview.currentTime>=end){videoPreview.removeEventListener("timeupdate",onTime);stop();}});
+ await videoPreview.play();
+ const blob=await result;
+ capture.getTracks().forEach(track=>track.stop());
+ return new File([blob],"pixora-trimmed.webm",{type:blob.type||"video/webm",lastModified:Date.now()});
+}
 studioUpload.addEventListener("click",async()=>{
   if(!selectedMedia||!signedInUser)return;
   const selectedType=contentType.value;
   if(selectedType==="spark"&&(!selectedMedia.type.startsWith("video/")||!["video/mp4","video/quicktime","video/webm"].includes(selectedMedia.type))){
     studioStatus.textContent="Sparks must be supported video files (MP4, MOV, or WEBM).";return;
   }
-  studioUpload.disabled=true;studioUpload.textContent="Publishing…";studioStatus.textContent="Preparing a secure upload…";
+  studioUpload.disabled=true;studioUpload.textContent="Publishing…";studioStatus.textContent="Preparing your video…";
   try{
-    const resourceType=selectedMedia.type.startsWith("video/")?"video":"image";
+    const uploadMedia=await getTrimmedVideoFile();
+    const resourceType=uploadMedia.type.startsWith("video/")?"video":"image";
     const signatureResponse=await fetch("/api/cloudinary/signature",{
       method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},
       body:JSON.stringify({resourceType})
@@ -327,7 +349,7 @@ studioUpload.addEventListener("click",async()=>{
     const signatureData=await signatureResponse.json();
     if(!signatureResponse.ok)throw new Error(signatureData.error||"Could not prepare the upload.");
     const formData=new FormData();
-    formData.append("file",selectedMedia);formData.append("api_key",signatureData.apiKey);
+    formData.append("file",uploadMedia);formData.append("api_key",signatureData.apiKey);
     formData.append("timestamp",String(signatureData.timestamp));formData.append("folder",signatureData.folder);
     formData.append("upload_preset",signatureData.uploadPreset);formData.append("allowed_formats",signatureData.allowedFormats);
     formData.append("signature",signatureData.signature);
@@ -360,7 +382,7 @@ async function postAction(url,body){
 }
 function makeAction(label,symbol,count,active){
  const paths={like:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.3a4.8 4.8 0 0 1 8.8 2.5Z"/></svg>',comment:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.3a7.7 7.7 0 0 1-7.7 7.7H5l1.2-3.2a7.7 7.7 0 1 1 14.3-4.2Z"/></svg>',share:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5"/><path d="M5 13v7h14v-7"/></svg>',save:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg>'};
- const button=document.createElement("button");button.type="button";button.className="engagement-button"+(active?" is-active":"");
+ const button=document.createElement("button");button.type="button";button.className="engagement-button"+(active?" is-active":"");button.setAttribute("aria-label",label);button.title=label;
  const icon=document.createElement("span");icon.className="engagement-icon";icon.innerHTML=paths[symbol]||"";
  const name=document.createElement("span");name.textContent=label;button.append(icon,name);
  if(count!==null){const n=document.createElement("small");n.className="engagement-count";n.textContent=count||0;button.append(n);}
@@ -444,7 +466,7 @@ function createPostCard(post){
  save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
  card.append(header,wrap);if(post.caption||spark)card.append(caption);
- if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);}
+ if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);const message=document.createElement("button");message.type="button";message.className="spark-message-poster";message.textContent="Message the poster";message.addEventListener("click",async()=>{try{if(String(post.username).toLowerCase()===String(signedInUser?.username).toLowerCase())throw new Error("You can’t message yourself.");const result=await postAction("/api/conversations",{username:post.username});setView("messages");await loadConversations(result.conversationId);}catch(error){showToast(error.message);}});card.append(message);}
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
