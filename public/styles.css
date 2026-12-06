@@ -554,3 +554,21 @@ body.sparks-view .spark-action-rail .engagement-button {
 .spark-card .spark-playback-toggle{display:grid!important;opacity:1;z-index:10;touch-action:manipulation;}
 .spark-card .spark-sound{display:block!important;z-index:10;touch-action:manipulation;}
 .spark-card .published-overlay{pointer-events:none;text-shadow:none;}
+
+/* Mobile-only top-left account avatar and dependable Spark controls */
+.mobile-profile-button{display:none}
+@media(max-width:700px){
+ .topbar{display:flex;align-items:center;gap:9px}
+ .mobile-profile-button{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;position:relative;z-index:12}
+ .mobile-profile-avatar{display:grid;place-items:center;width:36px;height:36px;border:1px solid #a98bff;border-radius:50%;overflow:hidden;font-size:12px}
+ .mobile-profile-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+ .mobile-brand{gap:6px}
+ body.sparks-view .spark-card .published-media-wrap{position:relative;isolation:isolate}
+ body.sparks-view .spark-card .published-media{position:relative;z-index:1;touch-action:manipulation}
+ body.sparks-view .spark-card .spark-playback-toggle{display:grid!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:absolute;z-index:30;left:50%;top:50%;width:64px;height:64px;transform:translate(-50%,-50%);border:1px solid #ffffffaa;border-radius:50%;background:#100d18cc;color:#fff;font-size:27px;box-shadow:0 3px 18px #0008}
+ body.sparks-view .spark-card .spark-sound{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:absolute;z-index:31;top:14px;right:14px;padding:11px 15px;background:#100d18dd!important;border-radius:22px}
+ body.sparks-view .spark-card .published-header{z-index:32;pointer-events:auto}
+ body.sparks-view .spark-card .published-header .published-author-link{pointer-events:auto;min-height:48px}
+ body.sparks-view .spark-card .published-overlay{z-index:2;pointer-events:none;text-shadow:none}
+ body.sparks-view .spark-card .spark-action-rail{z-index:25}
+}
