@@ -22,7 +22,45 @@ let activeView="home";
 let selectedPublicUsername=null;
 let feedRequestSequence=0;
 let homeSparksRequestSequence=0;
-function setView(view) {
+let sparksPlaybackObserver=null,sparksVisibilityHandler=null,sparksActiveVideo=null;
+function sparksStorageKey(){return "pixora:sparks:last-post:" + String(signedInUser?.id||signedInUser?.username||"guest");}
+function stopSparksPlayback(){
+ if(sparksPlaybackObserver){sparksPlaybackObserver.disconnect();sparksPlaybackObserver=null;}
+ if(sparksVisibilityHandler){document.removeEventListener("visibilitychange",sparksVisibilityHandler);sparksVisibilityHandler=null;}
+ document.querySelectorAll("#feedColumn .spark-card video").forEach(video=>video.pause());
+ sparksActiveVideo=null;
+}
+function startSparksPlayback(cards,column){
+ stopSparksPlayback();
+ if(!cards.length)return;
+ const ratios=new Map(cards.map(card=>[card,0]));
+ const updateActive=()=>{
+  if(document.hidden){cards.forEach(card=>card.querySelector("video")?.pause());sparksActiveVideo=null;return;}
+  let bestCard=null,bestRatio=0;
+  ratios.forEach((ratio,card)=>{if(ratio>bestRatio){bestRatio=ratio;bestCard=card;}});
+  const nextVideo=bestRatio>=.55&&bestCard?bestCard.querySelector("video"):null;
+  if(sparksActiveVideo&&sparksActiveVideo!==nextVideo)sparksActiveVideo.pause();
+  sparksActiveVideo=nextVideo;
+  cards.forEach(card=>{const video=card.querySelector("video");if(!video)return;if(video!==sparksActiveVideo)video.pause();});
+  if(sparksActiveVideo){
+   if(sparksActiveVideo.paused&&sparksActiveVideo.muted===false)sparksActiveVideo.muted=true;
+   if(sparksActiveVideo.paused&&sparksActiveVideo.defaultMuted!==true)sparksActiveVideo.defaultMuted=true;
+   sparksActiveVideo.play().catch(()=>{});
+   try{localStorage.setItem(sparksStorageKey(),bestCard.dataset.postId||"");}catch{}
+  }
+ };
+ if("IntersectionObserver" in window){
+  sparksPlaybackObserver=new IntersectionObserver(entries=>{entries.forEach(entry=>ratios.set(entry.target,entry.isIntersecting?entry.intersectionRatio:0));updateActive();},{root:column,threshold:[0,.1,.25,.4,.5,.55,.65,.75,.9,1]});
+  cards.forEach(card=>sparksPlaybackObserver.observe(card));
+ }else{
+  const first=cards[0],video=first.querySelector("video");if(video){video.muted=true;video.defaultMuted=true;sparksActiveVideo=video;video.play().catch(()=>{});try{localStorage.setItem(sparksStorageKey(),first.dataset.postId||"");}catch{}}
+ }
+ sparksVisibilityHandler=()=>{if(document.hidden){cards.forEach(card=>card.querySelector("video")?.pause());sparksActiveVideo=null;}else updateActive();};
+ document.addEventListener("visibilitychange",sparksVisibilityHandler);
+}
+function setView(view,openConversationId=null) {
+  if(view!=="home")document.querySelectorAll("#homeSparksFeed video").forEach(video=>video.pause());
+  if(activeView==="sparks"&&view!=="sparks")stopSparksPlayback();
   activeView=view;
   document.body.classList.toggle("sparks-view",view==="sparks");
   const copy=viewCopy[view]||viewCopy.home;
@@ -39,7 +77,7 @@ function setView(view) {
   else if(view==="profile") loadProfile();
   else if(view==="userProfile") loadPublicProfile(selectedPublicUsername);
   else if(view==="explore") loadExplore();
-  else if(view==="messages") loadConversations();
+  else if(view==="messages") loadConversations(openConversationId);
   else if(view==="notifications") loadNotifications();
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>setView(button.dataset.view)));
@@ -459,6 +497,18 @@ function createPostCard(post){
   syncPlayback();syncSound();wrap.append(sound,playback);
  }
  if(post.overlayText){const overlay=document.createElement("div");overlay.className="published-overlay";overlay.textContent=post.overlayText;wrap.append(overlay);}
+ if(spark){
+  const message=document.createElement("button");message.type="button";message.className="spark-message-poster";message.textContent="Message the poster";
+  message.addEventListener("click",async event=>{
+   event.preventDefault();event.stopPropagation();
+   if(String(post.username).toLowerCase()===String(signedInUser?.username||"").toLowerCase()){showToast("You can’t message yourself.");return;}
+   message.disabled=true;
+   try{const result=await postAction("/api/conversations",{username:post.username});setView("messages",result.conversationId);}
+   catch(error){showToast(error.message||"Could not start this conversation.");}
+   finally{message.disabled=false;}
+  });
+  wrap.append(message);
+ }
  const like=makeAction("Like","like",post.likeCount,post.liked),comment=makeAction("Comment","comment",post.commentCount),share=makeAction("Share","share",post.shareCount),save=makeAction("Save","save",post.saveCount,post.saved);
  if(post.isOwner){
   const remove=document.createElement("button");remove.type="button";remove.className="delete-content-button";remove.textContent="⋯";remove.setAttribute("aria-label","Delete your content");remove.title="Delete";
@@ -589,11 +639,13 @@ async function loadNotifications(){
 }
 
 async function loadPosts(type){
+  stopSparksPlayback();
   const column=document.getElementById("feedColumn"),requestId=++feedRequestSequence;
   const requestedView=type==="spark"?"sparks":type==="saved"?"saved":type==="following"?"following":"home";
   column.classList.toggle("sparks-mode",type==="spark");
   try{
-    const response=await fetch("/api/posts?type="+encodeURIComponent(type||"all"),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+    const feedUrl=type==="spark"?"/api/posts?type=spark&limit=30":"/api/posts?type="+encodeURIComponent(type||"all");
+    const response=await fetch(feedUrl,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error(response.status===401?"Sign in to view Pixora posts.":"Posts couldn't be loaded.");
     const data=await response.json();if(requestId!==feedRequestSequence||activeView!==requestedView)return;column.replaceChildren();
     const visiblePosts=type==="spark"?(data.posts||[]).filter(post=>post.resourceType==="video"):(data.posts||[]);
@@ -604,8 +656,14 @@ async function loadPosts(type){
       const copy=document.createElement("p");copy.textContent=type==="spark"?"Publish a video as a Spark and it will show up here.":type==="saved"?"Tap Save on a post or Spark to keep it here.":type==="following"?"Follow people from your profile to see their posts and Sparks here.":"Be the first to share a moment on Pixora.";
       empty.append(mark,title,copy);column.append(empty);return;
     }
-    visiblePosts.forEach(post=>column.append(createPostCard(post)));
-    // Do not autoplay in the mobile Sparks feed. Play/pause is user-controlled.
+    const cards=visiblePosts.map(post=>createPostCard(post));
+    cards.forEach(card=>column.append(card));
+    if(type==="spark"){
+      let savedPostId=null;try{savedPostId=localStorage.getItem(sparksStorageKey());}catch{}
+      const savedCard=cards.find(card=>card.dataset.postId===savedPostId);
+      if(savedCard){const cardTop=savedCard.getBoundingClientRect().top,columnTop=column.getBoundingClientRect().top;column.scrollTop+=cardTop-columnTop;}
+      startSparksPlayback(cards,column);
+    }
   }catch(error){
     if(requestId!==feedRequestSequence||activeView!==requestedView)return;
     console.error("Pixora feed failed:",error);
