@@ -55,7 +55,8 @@ function initials(name,username) {
   const source=String(name||username||"?").trim(),words=source.split(/\s+/).filter(Boolean);
   return (words.length>1?words[0][0]+words[1][0]:source.slice(0,2)).toUpperCase();
 }
-function setAvatarElement(element,url,name,username){if(url&&/^https:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";img.loading="lazy";element.textContent="";element.append(img);element.classList.add("has-avatar-image");}else{element.textContent=initials(name,username);}}\nfunction setAvatar(id,value){
+function setAvatarElement(element,url,name,username){if(url&&/^https:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";img.loading="lazy";element.textContent="";element.append(img);element.classList.add("has-avatar-image");}else{element.textContent=initials(name,username);}}
+function setAvatar(id,value){
  const element=document.getElementById(id);if(!element)return;
  if(value&&/^https:\/\//i.test(value)||value&&/^data:image\//i.test(value)){
   element.textContent="";element.style.backgroundImage="url("+JSON.stringify(value).slice(1,-1)+")";element.style.backgroundSize="cover";element.style.backgroundPosition="center";element.classList.add("has-avatar-image");
@@ -338,9 +339,10 @@ studioUpload.addEventListener("click",async()=>{
   if(selectedType==="spark"&&(!selectedMedia.type.startsWith("video/")||!["video/mp4","video/quicktime","video/webm"].includes(selectedMedia.type))){
     studioStatus.textContent="Sparks must be supported video files (MP4, MOV, or WEBM).";return;
   }
-  studioUpload.disabled=true;studioUpload.textContent="Publishing…";studioStatus.textContent="Preparing a secure upload…";
+  studioUpload.disabled=true;studioUpload.textContent="Publishing…";studioStatus.textContent="Preparing your video…";
   try{
-    const resourceType=selectedMedia.type.startsWith("video/")?"video":"image";
+    const uploadMedia=await getTrimmedVideoFile();
+    const resourceType=uploadMedia.type.startsWith("video/")?"video":"image";
     const signatureResponse=await fetch("/api/cloudinary/signature",{
       method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},
       body:JSON.stringify({resourceType})
