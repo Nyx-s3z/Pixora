@@ -472,7 +472,7 @@ function createPostCard(post){
  save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
  card.append(header,wrap);if(post.caption||spark)card.append(caption);
- if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);const message=document.createElement("button");message.type="button";message.className="spark-message-poster";message.textContent="Message the poster";message.addEventListener("click",async()=>{try{if(String(post.username).toLowerCase()===String(signedInUser?.username).toLowerCase())throw new Error("You can’t message yourself.");const result=await postAction("/api/conversations",{username:post.username});setView("messages");await loadConversations(result.conversationId);}catch(error){showToast(error.message);}});wrap.append(message);}
+ if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);}
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
@@ -516,7 +516,28 @@ async function loadHomeSparks(){
   const videoSparks=Array.isArray(data.posts)?data.posts.filter(post=>post.resourceType==="video"):[];
   if(!videoSparks.length){const empty=document.createElement("div");empty.className="home-sparks-empty";empty.textContent="No Sparks yet. Publish a short video to start the feed.";column.append(empty);return;}
   videoSparks.forEach(post=>{const card=createPostCard(post);card.classList.add("home-spark-card");const video=card.querySelector("video");if(video){video.muted=true;video.defaultMuted=true;video.loop=true;video.playsInline=true;}const caption=card.querySelector(".published-caption");if(caption){caption.setAttribute("role","link");caption.setAttribute("tabindex","0");caption.setAttribute("aria-label","Open this Spark in the Sparks feed");caption.addEventListener("click",()=>setView("sparks"));caption.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setView("sparks");}});}column.append(card);});
-  if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target.querySelector("video");if(!video)return;if(entry.isIntersecting&&entry.intersectionRatio>=.6){video.muted=true;video.play().catch(()=>{});}else video.pause();}),{threshold:[0,.25,.6,.85,1]});column.querySelectorAll(".home-spark-card").forEach(card=>observer.observe(card));}
+  if("IntersectionObserver" in window){
+   const cards=[...column.querySelectorAll(".home-spark-card")];
+   let activeVideo=null;
+   const pauseOthers=()=>cards.forEach(card=>{const video=card.querySelector("video");if(video&&video!==activeVideo)video.pause();});
+   const observer=new IntersectionObserver(()=>{
+    let best=null,bestRatio=0;
+    const viewHeight=window.innerHeight||document.documentElement.clientHeight;
+    cards.forEach(card=>{
+     const video=card.querySelector("video");if(!video)return;
+     const rect=card.getBoundingClientRect();
+     const visible=Math.max(0,Math.min(rect.bottom,viewHeight)-Math.max(rect.top,0));
+     const ratio=rect.height>0?visible/rect.height:0;
+     if(ratio>bestRatio){bestRatio=ratio;best=video;}
+    });
+    if(best&&bestRatio>=.6){
+     if(activeVideo!==best){if(activeVideo)activeVideo.pause();activeVideo=best;}
+     pauseOthers();activeVideo.muted=true;activeVideo.play().catch(()=>{});
+    }else{if(activeVideo)activeVideo.pause();activeVideo=null;pauseOthers();}
+   },{threshold:[0,.1,.25,.4,.5,.6,.7,.8,.9,1]});
+   cards.forEach(card=>observer.observe(card));
+   document.addEventListener("visibilitychange",()=>{if(document.hidden&&activeVideo){activeVideo.pause();activeVideo=null;}});
+  }
  }catch(error){
   if(requestId!==homeSparksRequestSequence||activeView!=="home")return;
   console.error("Pixora home Sparks failed:",error);
