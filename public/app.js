@@ -533,7 +533,22 @@ function createPostCard(post){
  save.addEventListener("click",async()=>{try{const d=await postAction("/api/posts/"+post.id+"/save");post.saved=d.saved;post.saveCount=Math.max(0,(post.saveCount||0)+(d.saved?1:-1));save.classList.toggle("is-active",d.saved);save.querySelector(".engagement-count").textContent=post.saveCount;save.classList.toggle("is-active",d.saved);showToast(d.saved?"Saved!":"Removed from Saved");}catch(e){showToast(e.message);}});
  const caption=document.createElement("p");caption.className="published-caption";const user=document.createElement("strong");user.textContent=post.username+" ";caption.append(user,document.createTextNode(post.caption||""));
  card.append(header,wrap);if(messageButton)card.append(messageButton);if(post.caption||spark)card.append(caption);
- if(spark){const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);card.append(rail);}
+ if(spark){
+  const rail=document.createElement("div");rail.className="spark-action-rail";rail.append(like,comment,share,save);
+  const descriptionToggle=document.createElement("button");descriptionToggle.type="button";descriptionToggle.className="engagement-button spark-description-toggle";descriptionToggle.setAttribute("aria-label","Show Spark description");descriptionToggle.setAttribute("aria-expanded","false");descriptionToggle.title="Description";
+  descriptionToggle.innerHTML='<svg class="engagement-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
+  const descriptionPanel=document.createElement("div");descriptionPanel.className="spark-description-panel hidden";descriptionPanel.setAttribute("role","dialog");descriptionPanel.setAttribute("aria-label","Spark description");
+  const descriptionHeading=document.createElement("strong");descriptionHeading.textContent="Description";
+  const descriptionText=document.createElement("p");descriptionText.textContent=post.caption||"No description added.";
+  descriptionPanel.append(descriptionHeading,descriptionText);
+  descriptionToggle.addEventListener("click",event=>{
+   event.preventDefault();event.stopPropagation();
+   const opening=descriptionPanel.classList.contains("hidden");
+   descriptionPanel.classList.toggle("hidden",!opening);
+   descriptionToggle.setAttribute("aria-expanded",String(opening));
+  });
+  card.append(descriptionPanel);rail.append(descriptionToggle);card.append(rail);
+ }
  else{const actions=document.createElement("div");actions.className="post-engagement";actions.append(like,comment,share,save);card.append(actions);}
  const form=document.createElement("form");form.className="comment-form hidden";const input=document.createElement("input");input.placeholder="Add a comment…";input.maxLength=1000;input.required=true;
  const send=document.createElement("button");send.textContent="Post";send.type="submit";form.append(input,send);
