@@ -488,3 +488,45 @@ body.sparks-view .spark-card .published-media{display:block;width:100%;height:10
   }
   body.sparks-view .spark-card .published-media { object-fit:cover; }
 }
+
+
+/* Final mobile Sparks override: fill the card instead of letterboxing the video.
+   Kept last because older responsive rules later in the stylesheet were restoring contain. */
+@media (max-width: 700px) {
+  body.sparks-view .content-wrap {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  body.sparks-view .feed-layout,
+  body.sparks-view .feed-column.sparks-mode {
+    width: 100% !important;
+    max-width: none !important;
+  }
+  body.sparks-view .spark-card {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border-left: 0;
+    border-right: 0;
+    border-radius: 22px !important;
+  }
+  body.sparks-view .spark-card .published-media-wrap {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  body.sparks-view .spark-card .published-media {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center center;
+  }
+}
